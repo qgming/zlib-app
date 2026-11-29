@@ -556,4 +556,5 @@
         <item quantity="other">"%1$d books"</item>
     </plurals>
     <string name="text_local_file_not_found_may_have_been_deleted">"File not found. It may have been deleted."</string>
+    <string name="text_search_result_number">"Search result %1$d"</string>
 </resources>

@@ -551,4 +551,5 @@
         <item quantity="other">"%1$d 本书"</item>
     </plurals>
     <string name="text_local_file_not_found_may_have_been_deleted">"文件没有找到，可能已被删除"</string>
+    <string name="text_search_result_number">"搜索结果第 %1$d 项"</string>
 </resources>

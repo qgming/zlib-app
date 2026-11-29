@@ -13,21 +13,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.qgming.zlib.core.common.R as TextR
+import androidx.compose.ui.unit.sp
 import com.qgming.zlib.core.model.Book
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.qgming.zlib.core.common.R as TextR
 
 @Composable
 fun ZlibBookListItem(
     book: Book,
     onClick: (ZlibBookOpenRequest) -> Unit,
     modifier: Modifier = Modifier,
+    ordinal: Int? = null,
 ) {
     val source = if (LocalZlibBookSnapshotsEnabled.current) rememberCoverSource() else null
     val colors = MiuixTheme.colorScheme
@@ -50,16 +55,25 @@ fun ZlibBookListItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            ZlibCover(
-                url = book.coverUrl,
-                modifier = Modifier
-                    .width(76.dp)
-                    .aspectRatio(2f / 3f)
-                    .then(source?.modifier ?: Modifier),
-                contentScale = ContentScale.Crop,
-                title = book.title,
-                authors = book.authors,
-            )
+            Column(
+                modifier = Modifier.width(76.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ZlibCover(
+                    url = book.coverUrl,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .then(source?.modifier ?: Modifier),
+                    contentScale = ContentScale.Crop,
+                    title = book.title,
+                    authors = book.authors,
+                )
+                if (ordinal != null) {
+                    SearchResultNumber(ordinal, Modifier.fillMaxWidth())
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -102,4 +116,23 @@ fun ZlibBookListItem(
             }
         }
     }
+}
+
+@Composable
+private fun SearchResultNumber(ordinal: Int, modifier: Modifier = Modifier) {
+    val label = stringResource(TextR.string.text_search_result_number, ordinal)
+    val numberStyle = MiuixTheme.textStyles.footnote1.copy(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Normal,
+    )
+    Text(
+        text = ordinal.toString(),
+        modifier = modifier.clearAndSetSemantics { contentDescription = label },
+        style = numberStyle,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
 }

@@ -16,6 +16,9 @@ coil = "3.6.3"
 room = "2.8.5"
 documentfile = "1.1.0"
 junit = "4.13.2"
+robolectric = "4.18.1"
+# UI tests must use the exact Compose version supplied by Miuix.
+composeTest = "1.13.0-rc01"
 
 [libraries]
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
@@ -56,6 +59,9 @@ hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", ve
 
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "composeTest" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "composeTest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

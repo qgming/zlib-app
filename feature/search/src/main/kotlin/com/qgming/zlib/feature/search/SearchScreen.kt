@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,24 +26,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.qgming.zlib.core.designsystem.ZlibAutoPagination
-import com.qgming.zlib.core.designsystem.ZlibBookListItem
 import com.qgming.zlib.core.designsystem.ZlibBookOpenRequest
-import com.qgming.zlib.core.designsystem.ZlibCardList
 import com.qgming.zlib.core.designsystem.ZlibExactMatchPreference
 import com.qgming.zlib.core.designsystem.ZlibFilterButton
 import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
-import com.qgming.zlib.core.designsystem.ZlibLoading
 import com.qgming.zlib.core.designsystem.ZlibMultiSelectPreference
 import com.qgming.zlib.core.designsystem.ZlibPage
 import com.qgming.zlib.core.designsystem.ZlibPreferenceGroup
 import com.qgming.zlib.core.designsystem.ZlibPreferenceMenu
-import com.qgming.zlib.core.designsystem.ZlibRecentSearches
 import com.qgming.zlib.core.designsystem.ZlibSearchBar
 import com.qgming.zlib.core.designsystem.ZlibSelectionOption
 import com.qgming.zlib.core.designsystem.ZlibSheetConfirmButton
 import com.qgming.zlib.core.designsystem.ZlibSheetResetButton
-import com.qgming.zlib.core.designsystem.ZlibStateCard
 import com.qgming.zlib.core.designsystem.ZlibToastHost
 import com.qgming.zlib.core.model.SearchFilterOptions
 import com.qgming.zlib.core.model.SearchSort
@@ -67,11 +60,6 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var draft by remember { mutableStateOf(state.filters) }
-    ZlibAutoPagination(
-        state = listState,
-        enabled = state.hasMore && !state.loading && !state.loadingMore && state.error == null && state.appendError == null,
-        pageKey = state.page, onLoadMore = viewModel::loadMore,
-    )
     val submitSearch: () -> Unit = {
         focusManager.clearFocus()
         viewModel.search()
@@ -100,49 +88,18 @@ fun SearchScreen(
             ZlibSearchBar(value = state.query, onValueChange = viewModel::onQueryChange, onSubmit = submitSearch)
         },
     ) { padding ->
-        ZlibCardList(padding = padding, state = listState) {
-            when {
-                !state.searched && !state.loading -> item("search-recents") {
-                    ZlibRecentSearches(
-                        queries = history.queries,
-                        onSearch = { query -> focusManager.clearFocus(); viewModel.searchRecent(query) },
-                        onRemove = viewModel::removeRecent,
-                        onClear = viewModel::clearRecent,
-                    )
-                }
-                state.loading -> item("search-loading") { ZlibLoading() }
-                state.error != null -> item("search-error") {
-                    ZlibStateCard(
-                        title = stringResource(TextR.string.text_cannot_search),
-                        message = state.error.orEmpty(),
-                        onAction = if (state.searched) submitSearch else null,
-                    )
-                }
-
-                state.searched && state.books.isEmpty() -> item("search-empty") {
-                    ZlibStateCard(title = stringResource(TextR.string.text_no_books_found), message = stringResource(TextR.string.text_try_other_keywords_or_fewer_filters))
-                }
-
-                else -> items(state.books, key = { "result-${it.ref}" }) { book ->
-                    ZlibBookListItem(book = book, onClick = onOpenBook)
-                }
-            }
-
-            when {
-                state.loadingMore -> item("search-more-loading") { ZlibLoading() }
-                state.appendError != null -> item("search-more-error") {
-                    ZlibStateCard(
-                        title = stringResource(TextR.string.text_cannot_load_more_books),
-                        message = state.appendError.orEmpty(),
-                        onAction = viewModel::loadMore,
-                    )
-                }
-
-                state.searched && !state.hasMore && state.books.isNotEmpty() && !state.loading -> item("search-end") {
-                    Text(stringResource(TextR.string.text_all_results_shown), style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-            }
-        }
+        SearchResultsList(
+            state = state,
+            listState = listState,
+            padding = padding,
+            recentQueries = history.queries,
+            onOpenBook = onOpenBook,
+            onSearch = submitSearch,
+            onLoadMore = viewModel::loadMore,
+            onSearchRecent = { query -> focusManager.clearFocus(); viewModel.searchRecent(query) },
+            onRemoveRecent = viewModel::removeRecent,
+            onClearRecent = viewModel::clearRecent,
+        )
 
         ZlibGlassBottomSheet(
             show = showFilters,

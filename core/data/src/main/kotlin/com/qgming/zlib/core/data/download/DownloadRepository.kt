@@ -56,7 +56,7 @@ class DownloadRepository @Inject constructor(
     private val books = database.bookDao()
 
     val queue: Flow<List<DownloadItem>> = downloads.observeAll()
-        .map { items -> items.map { it.toItem() } }
+        .map(::downloadDisplayItems)
 
     /** Default enqueue never silently duplicates a readable file already in the download tree. */
     suspend fun enqueue(book: Book): AppResult<Unit> = enqueue(book, forceRedownload = false)

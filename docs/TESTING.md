@@ -467,3 +467,46 @@ APK 为 `app/build/release/zhishi-1.4.0-universal.apk`，5,202,010 字节，SHA-
 
 用户随后明确授权全部 Git 提交并发布最新版 Release。功能提交 `d132677` 与构建源码提交 `c636ff8e8eae5dbe4695da11783ae8bae4382eb5` 已推送 `origin/main`，`v1.5.2` 标签指向构建源码提交；2026-11-28 06:10:39 UTC（北京时间 14:10:39）正式公开并设为 Latest，非草稿、非预发布。草稿阶段核对唯一通用 APK、`SHA256SUMS.txt`、`v1.5.2.md` 的名称、大小与 GitHub SHA-256；公开后无凭据重新下载三份附件均为 HTTP 200，逐字节与本地一致，线上正文与 Markdown 完全一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.2`；匿名 latest API 返回 HTTP 403，明确为 rate limit exceeded、剩余额度 0，未标记为应用更新检查通过。验证文件保存于忽略的 `build/release-1.5.2-publication/`，本次发布没有安装或操作设备，也未将公开下载成功视为应用内更新链路及真实业务验收。
 
+## 30. 搜索书签序号、分页位置与已完成倒序（2026-11-29）
+
+按 ADR-124，搜索序号从 1 连续编号，跨页接续；最终样式按用户追加要求改为左上角书签，顶部小圆角、底部浅燕尾，与卡片使用同系主题色，保留约 70% 在外、30% 在内。先测量书签再测量卡片，预留实际外部空间并保持无限高度语义。自动分页等待布局数量与当前结果数量一致后再判断，单轮只触发一次；页尾保留最小高度并以当前结果数量区分标识，避免成为随新页移动的滚动位置基准。
+
+新增定向回归共 11 项：`PaginationTest` 的 3 项覆盖旧布局／加载布局不能触发下一页、页尾计数与部分重复页；`NumberedBookCardTest` 的 2 项覆盖 70% 外侧测量及无限／有限／不足父高度；`DownloadDisplayOrderTest` 的 3 项覆盖较早入队但晚完成的任务优先、未完成队列顺序不变、相同完成时间稳定排序。`SearchResultsListTest` 的 3 项使用 Robolectric 4.18.1 / Android 35 和与生产相同的 Compose 1.13.0-rc01 渲染真实搜索列表：50→100→150 项追加成功与失败重试保持可见图书及偏移，旧布局不连触发；小视口停在页尾后追加显示下一本而非下一页底部；320dp、1.5 倍字号的浅深色正常测量，三位序号可见。测试使用合成图书和本地占位封面，不访问账号或网络。
+
+已检查 `feature/search/build/reports/search-ui/` 下的浅色、深色及第 101 项 PNG：序号完整、书签未裁切、未遮住封面，元信息仍自然换行。测试通过 `LocalInspectionMode` 关闭运行时玻璃效果；这些截图和滚动回归不能代替真机玻璃采样、触摸惯性、网络加载及详情转场验收。当前未连接设备，尚未在用户设备复现或验收其反馈的闪动。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（8 分 48 秒），日志为 `build/search-feedback-verification.log`；修正新测试函数的组件命名后，补跑搜索模块单测与 lint 成功（32 秒），日志为 `build/search-feedback-final-check.log`。当前 13 个模块、79 个套件、545 项单测全部通过，失败／错误／跳过均为 0；13 份 lint 报告无 error，保留原有 6 条 warning（`EmptySuperCall`、4 条 `UnusedResources`、`ModifierParameter`）。UI 测试依赖仅用于测试，不进入正式包。
+
+唯一正式通用 APK 为 `app/build/release/zhishi-1.5.2-universal.apk`，5,720,902 字节，SHA-256 `01b23ac8389449b840091b341454b1ba858ca9f3667727ab8afefffcef68681a`，与 `SHA256SUMS.txt` 一致。SDK 验证原签名证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`；包名 `com.qgming.zlib`、`1.5.2`／`versionCode=10`、minSdk 33、targetSdk 37、非 debuggable。四 ABI 各两份原生库、16 KB ZIP 对齐及六份离线许可逐字节核对均通过。本轮为同版本本地修复候选，未安装或操作设备、未提交或公开发布，线上资产保持已发布内容。
+
+用户随后连接真机并明确要求安装。上述候选通过 `adb -s 4993375f install -r` 成功覆盖安装至 `M332BF`，`lastUpdateTime=2026-11-29 20:34:29`，首次安装时间仍为 `2026-11-21 23:42:05`；设备端 `base.apk` SHA-256 与候选一致，保留应用数据。仅确认安装，不将业务或视觉验收视为自动完成。
+
+## 31. 序号与卡片上沿相接（2026-11-29）
+
+按 ADR-125 将序号调整为上方两角 6dp 圆角、下方直角，底边与卡片左上圆角后的平直上沿相接。取消书签燕尾、额外描边及悬浮叠放，背景与文字样式复用普通搜索信息胶囊；上下 2dp、横向 4dp 内边距，最小宽度 28dp，三位序号完整显示。采用普通 `Column` 测量序号和卡片，恢复卡片 12dp 内边距；删除已经无对应逻辑的两项自定义约束测量测试，保留实际 Compose 列表回归。
+
+定向搜索测试通过，重新检查 `feature/search/build/reports/search-ui/` 的 320dp／1.5 倍字号浅深色截图和第 101 项截图：底边与卡片相接，封面无遮挡，文字和胶囊正常换行；50→100→150 项分页、失败重试和页尾位置保持的三项 Compose 测试继续通过。浅色序号背景与页面同为胶囊使用的 `surface` 色，因此没有额外描边；深色按卡片底色合成半透明胶囊底色，避免放在页面黑底上时变暗。测试关闭运行时玻璃，仅用于布局与普通材质检查。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（5 分 2 秒），日志为 `build/search-number-style-verification.log`。13 个模块、78 个套件、543 项测试全部通过，失败／错误／跳过均为 0；13 份 lint 报告无 error，仍为原有 6 条 warning。唯一正式通用 APK 为 5,704,518 字节，SHA-256 `cce5fc8ae5190a9ed3a986a43566601453f83a74f705c787575a75a6cf5ad774`，与校验文件一致；原签名、包名 `com.qgming.zlib`、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四 ABI 各两份原生库、16 KB ZIP 对齐及六份许可字节核对均通过。
+
+沿用本轮明确的真机安装授权，已通过 `adb -s 4993375f install -r` 覆盖安装至 `M332BF`。系统更新时间为 `2026-11-29 20:49:27`，首次安装时间保持 `2026-11-21 23:42:05`，应用数据保留；设备端 APK 摘要与上述本地构建一致。未自动操作账号、搜索或下载，真实玻璃外观与触摸滚动继续由用户验收；本轮未提交或公开发布。
+
+## 32. 序号移入卡片左上角并统一三位宽度（2026-11-29）
+
+按用户最新更正和 ADR-126，序号移至卡片内部左上角，内缩 12dp 并覆盖封面左上部分，取消外侧占位。使用普通信息胶囊的全圆角、背景和文字样式，维持横向 4dp／纵向 2dp 内边距；半透明色按卡片底色合成为不透明色，避免封面颜色干扰数字。按当前字体实际测量三位等宽数字，一至三位统一宽度并居中，超过三位自然增宽，不更改封面转场来源和整卡点击。
+
+定向搜索测试通过（38 秒，`build/search-number-inside-ui.log`）。沿用真实 Compose 搜索列表回归，并在现有 320dp／1.5 倍字号测试中比较第 1、10、101 项的序号实际宽度，确认浅深色下同宽且完整可见；50→100→150 项追加、失败重试、页尾位置保持继续通过。已检查 `feature/search/build/reports/search-ui/` 内的五张 PNG，覆盖单／三位数字、常规／大字号和浅／深色：序号位于卡片内部左上角，不挤占右侧标题，不再产生外侧留白。测试使用合成图书、本地占位封面并关闭运行时玻璃，不能据此替代真机材质和触摸体验验收。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（5 分 19 秒），日志为 `build/search-number-inside-verification.log`。13 个模块的 78 个测试套件共 543 项全部通过，失败／错误／跳过均为 0；13 份 lint 报告无 error，仍为原有 6 条 warning。唯一正式通用包为 `app/build/release/zhishi-1.5.2-universal.apk`，5,704,518 字节，SHA-256 `a980018cf9148ced4b0df62f0fa78363f11a53f8d6529063581baa386f7cfa12`，与校验文件一致。原签名证书、包名 `com.qgming.zlib`、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四 ABI 各两份原生库、16 KB ZIP 对齐与六份许可字节核对均通过。
+
+沿用已授权真机安装，通过 `adb -s 4993375f install -r` 覆盖安装至 `M332BF`，返回 `Success`；更新时间为 `2026-11-29 21:10:45`，首次安装时间仍为 `2026-11-21 23:42:05`，保留应用数据。设备端 `base.apk` 的 SHA-256 与上述本地候选一致；未自动操作账号、搜索或下载，真实玻璃效果和触摸滚动仍待用户体验，本轮未提交或公开发布。
+
+## 33. 封面下方页码式序号（2026-11-29）
+
+按用户选择的推荐方案与 ADR-127，序号移至封面下方 6dp，在 76dp 封面列内居中。移除覆盖封面的胶囊背景及专用宽度测量，改用 13sp／18sp 的常规等宽数字，颜色与作者文字一致，不补零。封面和序号以普通纵向布局测量，右侧标题及元信息宽度不变；卡片按左右两列实际高度自然伸展。
+
+定向搜索测试通过（37 秒，`build/search-number-below-cover-ui.log`），复用现有三项 Compose 列表回归。50→100→150 项追加、失败重试、短视口停在页尾时的位置保持继续通过；320dp／1.5 倍字号下的第 1、10、101 项均完整可见且占用相同列宽。检查 `feature/search/build/reports/search-ui/` 的五张 PNG，确认常规／大字号、浅／深色以及单／三位数字均位于封面下方居中，封面无叠加遮挡，右侧标题和胶囊换行正常。截图采用合成图书和关闭玻璃采样的本地测试环境，不代替真机材质与滚动体验验收。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（6 分 22 秒），日志为 `build/search-number-below-cover-verification.log`。13 个模块的 78 个套件共 543 项测试全部通过，失败／错误／跳过为 0；13 份 lint 报告无 error，仍为原有 6 条 warning。唯一正式通用包为 `app/build/release/zhishi-1.5.2-universal.apk`，5,704,518 字节，SHA-256 `077252b236a2b47f444720dcb9f5dabc589614690207a1b91627c7adc256c001`，与校验文件一致。原签名、包名、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四 ABI 各两份原生库、16 KB ZIP 对齐及六份许可字节核对均通过。
+
+沿用真机安装授权，通过 `adb -s 4993375f install -r` 覆盖安装至 `M332BF`，返回 `Success`；更新时间为 `2026-11-29 21:28:24`，首次安装时间仍为 `2026-11-21 23:42:05`，保留应用数据。设备端 APK 的 SHA-256 与上述候选一致。没有自动操作账号、搜索或下载，真实玻璃材质与触摸体验仍由用户验收；本轮未递增版本、提交或公开发布。
