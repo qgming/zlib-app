@@ -37,6 +37,21 @@ class DownloadDisplayOrderTest {
         assertEquals(emptyList(), downloadDisplayItems(emptyList()))
     }
 
+    @Test
+    fun `live speed belongs only to the active matching task and is never recovered from Room`() {
+        val current = row("active", 1, 10, DownloadStates.DOWNLOADING).copy(totalBytes = null)
+        val another = row("another", 2, 20, DownloadStates.DOWNLOADING)
+        val speed = DownloadSpeed("active", 1_536)
+        val items = downloadDisplayItems(listOf(current, another), speed)
+        assertEquals(1_536L, items[0].bytesPerSecond)
+        assertEquals(null, items[0].progress)
+        assertEquals(null, items[1].bytesPerSecond)
+        assertEquals(null, downloadDisplayItems(listOf(current)).single().bytesPerSecond)
+        DownloadState.entries.filter { it != DownloadState.DOWNLOADING }.forEach { state ->
+            assertEquals(null, downloadDisplayItems(listOf(current.copy(state = state.name)), speed).single().bytesPerSecond)
+        }
+    }
+
     private fun row(id: String, created: Long, updated: Long, state: String = DownloadStates.COMPLETED) = DownloadEntity(
         id = id, bookId = id, hash = "hash", title = id, authors = "", extension = "epub", coverUrl = "",
         fileName = "$id.epub", state = state, bytesWritten = 10, totalBytes = 10, error = null,

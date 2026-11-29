@@ -5,7 +5,7 @@ import com.qgming.zlib.core.database.DownloadStates
 import com.qgming.zlib.core.model.DownloadItem
 
 /** Presentation only; the worker continues to choose the oldest active task through nextActive. */
-internal fun downloadDisplayItems(rows: List<DownloadEntity>): List<DownloadItem> {
+internal fun downloadDisplayItems(rows: List<DownloadEntity>, speed: DownloadSpeed? = null): List<DownloadItem> {
     val (completed, tasks) = rows.partition { it.state == DownloadStates.COMPLETED }
     // Completion writes updatedAt, and completed rows are not touched by pause/resume/open.
     val newestFirst = completed.sortedWith(
@@ -13,5 +13,11 @@ internal fun downloadDisplayItems(rows: List<DownloadEntity>): List<DownloadItem
             .thenByDescending { it.createdAt }
             .thenBy { it.id },
     )
-    return (tasks + newestFirst).map { it.toItem() }
+    return (tasks + newestFirst).map { row ->
+        row.toItem().copy(
+            bytesPerSecond = speed?.takeIf {
+                row.state == DownloadStates.DOWNLOADING && row.id == it.taskId
+            }?.bytesPerSecond,
+        )
+    }
 }

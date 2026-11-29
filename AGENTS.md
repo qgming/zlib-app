@@ -142,6 +142,7 @@ z-library.website, z101.by, zlib.bz, zlib.re
 
 - 只写用户通过 SAF 选择的目录树；持久化 URI 权限。`.part` 与最终文件同目录；先记录待交付文件及完整性证据，再 rename 或 copy+delete。进程恢复先核对交付记录；未确认完成的目标不进书架（ADR-103）。
 - 队列顺序执行，并发固定 **1**；暂停/取消/恢复必须跨进程存活（Room 持久化）。
+- 下载任务在“下载中”状态旁显示实时速度，约每秒更新，按 1024 进制切换 KB/s／MB/s 并保留一位小数；仅统计本次传输新增字节，续传重新计速、无新增字节时为零。速度仅在内存保存，停止传输即清除，见 ADR-128。
 - 前台 `Service`（`dataSync`）+ 通知；Android 13+ 处理 `POST_NOTIFICATIONS`，Android 14+ 声明前台服务类型；受限或超时时停止并保留用户可恢复的任务状态。
 - 续传：仅对确认是同一资源的强验证器使用 `Range` 与 `If-Range`；206 须校验来源、验证器、范围及长度，200 从零写入。没有验证器或无法确认资源同一时不得拼接。
 - 配额：从 `/eapi/user/profile` 读 `daily_amount` / `daily_allowed` / `daily_remaining`；配额错误不自动重试，显示重置提示。

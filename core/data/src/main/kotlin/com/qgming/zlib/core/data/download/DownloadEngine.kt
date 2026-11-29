@@ -52,6 +52,7 @@ class DownloadEngine @Inject constructor(
     private val allowedHosts: AllowedHostRegistry,
     private val journal: DownloadJournal,
     private val verificationCookies: DomainVerificationCookies,
+    private val speeds: DownloadSpeeds,
 ) {
     private val initialClient = client.newBuilder()
         .followRedirects(false)
@@ -231,11 +232,14 @@ class DownloadEngine @Inject constructor(
                         }
                     }
                     resp.body.byteStream().use { input ->
-                        sessionWritten = StreamCopy.copy(input, sink, expectedSegment) { copied ->
-                            val written = progressBase + copied
-                            if (written - lastReport >= PROGRESS_STEP) {
-                                lastReport = written
-                                onProgress(written, displayTotal)
+                        sessionWritten = speeds.measure(item.id) { onBytesWritten ->
+                            StreamCopy.copy(input, sink, expectedSegment) { copied ->
+                                onBytesWritten(copied)
+                                val written = progressBase + copied
+                                if (written - lastReport >= PROGRESS_STEP) {
+                                    lastReport = written
+                                    onProgress(written, displayTotal)
+                                }
                             }
                         }
                     }

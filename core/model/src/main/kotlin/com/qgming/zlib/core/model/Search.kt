@@ -36,6 +36,8 @@ data class DownloadItem(
     val authors: String = "",
     val coverUrl: String = "",
     val extension: String = "",
+    /** Current transfer only; null outside an active network copy and never persisted. */
+    val bytesPerSecond: Long? = null,
 ) {
     val progress: Float?
         get() {

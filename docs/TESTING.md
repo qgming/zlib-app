@@ -510,3 +510,17 @@ APK 为 `app/build/release/zhishi-1.4.0-universal.apk`，5,202,010 字节，SHA-
 执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（6 分 22 秒），日志为 `build/search-number-below-cover-verification.log`。13 个模块的 78 个套件共 543 项测试全部通过，失败／错误／跳过为 0；13 份 lint 报告无 error，仍为原有 6 条 warning。唯一正式通用包为 `app/build/release/zhishi-1.5.2-universal.apk`，5,704,518 字节，SHA-256 `077252b236a2b47f444720dcb9f5dabc589614690207a1b91627c7adc256c001`，与校验文件一致。原签名、包名、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四 ABI 各两份原生库、16 KB ZIP 对齐及六份许可字节核对均通过。
 
 沿用真机安装授权，通过 `adb -s 4993375f install -r` 覆盖安装至 `M332BF`，返回 `Success`；更新时间为 `2026-11-29 21:28:24`，首次安装时间仍为 `2026-11-21 23:42:05`，保留应用数据。设备端 APK 的 SHA-256 与上述候选一致。没有自动操作账号、搜索或下载，真实玻璃材质与触摸体验仍由用户验收；本轮未递增版本、提交或公开发布。
+
+## 34. 下载实时速度（2026-11-29）
+
+按 ADR-128，下载任务状态行在“下载中”之后显示约每秒更新的速度，仅使用 KB/s 与 MB/s、一位小数和 1024 进制阈值。数值与单位通过不换行空格保持在一起；窄屏允许整段速度换行，不改变操作区。计速只包围网络响应正文复制，基于本次新写入字节与单调时钟，不含续传基数、解析、校验或交付复制；停止时清除内存值，不修改 Room schema、已有进度写入门槛或通知。
+
+新增 13 项回归：`DownloadSpeedsTest` 的 6 项覆盖低于 512 KB 持久化门槛的低速更新、断流归零、实际采样间隔与零间隔、取消后不再发布、续传／重试／切换任务从零计速、正常结束和短传输清理，以及实际 `StreamCopy` 在已知／未知长度下只计算新增字节；`DownloadSpeedTextTest` 的 3 项覆盖零／负数／不足 KB、MB 边界与高速仍保持 MB/s、格式化状态和设备语言切换下的小数一致性；`DownloadDisplayOrderTest` 新增 1 项确认速度只合并至精确对应的活动任务，未知总量仍支持，暂停／完成等状态及进程重建不恢复旧速度。
+
+`DownloadTaskCardTest` 的 3 项使用 Robolectric 4.18.1／Android 35 渲染实际任务卡片，验证 KB/s→MB/s、暂停和完成移除速度、未知总量与零速、暂停操作回调及英文资源。检查 `feature/downloads/build/reports/download-ui/` 内的三张 PNG：320dp 浅／深色、1.5 倍字号和英文下文字完整，数值与单位不拆开，按钮仍可见；针对状态文字检查实际 `TextLayoutResult` 无溢出。合成数据与关闭玻璃采样的布局测试不代替真机网络吞吐和材质验收。
+
+定向数据层／格式化测试与下载模块编译通过（`build/download-speed-targeted.log`）；排版修正后的格式化及三项界面回归通过（`build/download-speed-ui.log`）。执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（8 分 13 秒），日志为 `build/download-speed-verification.log`。当前 13 个模块、81 个套件的 556 项测试全部通过，失败／错误／跳过均为 0；13 份 lint 报告无 error，保留相同的 6 条既有 warning（`EmptySuperCall`、4 条 `UnusedResources`、`ModifierParameter`）。
+
+唯一正式通用 APK 为 `app/build/release/zhishi-1.5.2-universal.apk`，5,721,370 字节，SHA-256 `6b3909f960d48ff220edc56f21e5e01bead287e4ae48d68d253fc0beec1b9dc4`，与校验文件一致。原签名证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`、包名 `com.qgming.zlib`、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四种 ABI 各两份原生库、16 KB ZIP 对齐及六份许可逐字节核对均通过。未生成调试或独立架构 APK。
+
+沿用本轮真机安装授权，通过 `adb -s 4993375f install -r` 成功覆盖安装至 `M332BF`，更新时间为 `2026-11-29 21:59:21`，首次安装时间保持 `2026-11-21 23:42:05`，保留应用数据；设备端 `base.apk` 的 SHA-256 与上述新构建一致。未自动发起真实图书下载或消耗账号额度，网络吞吐与玻璃材质仍需用户实际使用验收；未递增版本、提交或公开发布。

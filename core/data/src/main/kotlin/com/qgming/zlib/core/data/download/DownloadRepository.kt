@@ -27,7 +27,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 object DownloadServiceActions {
@@ -51,12 +51,12 @@ class DownloadRepository @Inject constructor(
     private val journal: DownloadJournal,
     private val localFiles: LocalFilesRepository,
     private val settings: SettingsStore,
+    speeds: DownloadSpeeds,
 ) {
     private val downloads = database.downloadDao()
     private val books = database.bookDao()
 
-    val queue: Flow<List<DownloadItem>> = downloads.observeAll()
-        .map(::downloadDisplayItems)
+    val queue: Flow<List<DownloadItem>> = combine(downloads.observeAll(), speeds.speed, ::downloadDisplayItems)
 
     /** Default enqueue never silently duplicates a readable file already in the download tree. */
     suspend fun enqueue(book: Book): AppResult<Unit> = enqueue(book, forceRedownload = false)

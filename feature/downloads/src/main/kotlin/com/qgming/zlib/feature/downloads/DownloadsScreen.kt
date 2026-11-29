@@ -2,6 +2,7 @@ package com.qgming.zlib.feature.downloads
 
 import androidx.compose.ui.res.stringResource
 import com.qgming.zlib.core.common.appText
+import com.qgming.zlib.core.common.downloadSpeedText
 import com.qgming.zlib.core.common.R as TextR
 
 import androidx.compose.foundation.layout.Arrangement
@@ -131,26 +132,52 @@ private fun DownloadRow(
     item: DownloadItem,
     viewModel: DownloadsViewModel,
     onShowFailure: () -> Unit,
+) = DownloadTaskCard(
+    item = item,
+    onOpenCompleted = { viewModel.openCompleted(item.id) },
+    onAction = { action ->
+        when (action) {
+            ZlibDownloadAction.Pause -> viewModel.pause(item.id)
+            ZlibDownloadAction.Resume -> viewModel.resume(item.id)
+            ZlibDownloadAction.Retry -> viewModel.retry(item.id)
+            ZlibDownloadAction.Remove -> viewModel.remove(item.id)
+        }
+    },
+    onShowFailure = onShowFailure,
+)
+
+@Composable
+internal fun DownloadTaskCard(
+    item: DownloadItem,
+    onOpenCompleted: () -> Unit,
+    onAction: (ZlibDownloadAction) -> Unit,
+    onShowFailure: () -> Unit,
 ) {
     val progress = item.progress
     val waiting = item.state == DownloadState.RESOLVING || (item.state == DownloadState.DOWNLOADING && progress == null)
+    val status = if (item.state == DownloadState.DOWNLOADING) {
+        stringResource(TextR.string.text_downloading_with_speed, downloadSpeedText(item.bytesPerSecond ?: 0L))
+    } else {
+        item.state.label()
+    }
     ZlibCard(
         cornerRadius = 24.dp,
-        onClick = if (item.state == DownloadState.COMPLETED) ({ viewModel.openCompleted(item.id) }) else null,
+        onClick = if (item.state == DownloadState.COMPLETED) onOpenCompleted else null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.title.ifBlank { item.fileName }, style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (waiting) {
-                    ZlibLoadingStatus(item.state.label())
+                    ZlibLoadingStatus(status)
                 } else {
                     Text(
-                        item.state.label() +
+                        status +
                             if (item.state == DownloadState.FAILED || item.state == DownloadState.PAUSED) {
                                 item.error?.let { " · ${it.errorLabel()}" }.orEmpty()
                             } else {
                                 ""
                             },
+                        modifier = Modifier.fillMaxWidth(),
                         style = MiuixTheme.textStyles.footnote1,
                         color = if (item.state == DownloadState.FAILED) {
                             MiuixTheme.colorScheme.error
@@ -188,15 +215,8 @@ private fun DownloadRow(
                     DownloadState.CANCELLED -> ZlibDownloadAction.Retry
                     DownloadState.COMPLETED -> null
                 }
-                if (primary != null) ZlibDownloadActionButton(primary) {
-                    when (primary) {
-                        ZlibDownloadAction.Pause -> viewModel.pause(item.id)
-                        ZlibDownloadAction.Resume -> viewModel.resume(item.id)
-                        ZlibDownloadAction.Retry -> viewModel.retry(item.id)
-                        ZlibDownloadAction.Remove -> viewModel.remove(item.id)
-                    }
-                }
-                ZlibDownloadActionButton(ZlibDownloadAction.Remove) { viewModel.remove(item.id) }
+                if (primary != null) ZlibDownloadActionButton(primary) { onAction(primary) }
+                ZlibDownloadActionButton(ZlibDownloadAction.Remove) { onAction(ZlibDownloadAction.Remove) }
             }
         }
     }

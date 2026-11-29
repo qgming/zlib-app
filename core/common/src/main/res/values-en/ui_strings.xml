@@ -366,6 +366,7 @@
     <string name="text_queued">"Queued"</string>
     <string name="text_resolving_url">"Resolving URL"</string>
     <string name="text_downloading">"Downloading"</string>
+    <string name="text_downloading_with_speed">"Downloading · %1$s"</string>
     <string name="text_download_foreground_unavailable">"Download service unavailable. Return to the app to resume."</string>
     <string name="text_download_foreground_timeout">"Background download limit reached. Your progress is saved."</string>
     <string name="text_failed">"Failed"</string>
