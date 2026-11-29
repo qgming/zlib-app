@@ -45,7 +45,7 @@
 
 前往 **[GitHub Releases](https://github.com/qgming/zlib-app/releases/latest)** 下载正式版 APK。最低支持 **Android 13**，无需 Google Play 服务。
 
-当前正式版为 **[v1.5.2](https://github.com/qgming/zlib-app/releases/tag/v1.5.2)**，可直接下载 **[通用 APK](https://github.com/qgming/zlib-app/releases/download/v1.5.2/zhishi-1.5.2-universal.apk)**。完整变化见 [1.5.2 更新日志](docs/releases/v1.5.2.md)。
+当前正式版为 **[v1.5.3](https://github.com/qgming/zlib-app/releases/tag/v1.5.3)**，可直接下载 **[通用 APK](https://github.com/qgming/zlib-app/releases/download/v1.5.3/zhishi-1.5.3-universal.apk)**。完整变化见 [1.5.3 更新日志](docs/releases/v1.5.3.md)。
 
 ## 核心功能
 
