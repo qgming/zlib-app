@@ -25,7 +25,12 @@ fun ZlibToastHost(messages: Flow<String>, key: Any? = Unit) {
     DisposableEffect(holder) { onDispose { holder.toast?.cancel() } }
     LaunchedEffect(messages, key, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            messages.collect { message -> holder.show(context, message) }
+            try {
+                messages.collect { message -> holder.show(context, message) }
+            } finally {
+                holder.toast?.cancel()
+                holder.toast = null
+            }
         }
     }
 }

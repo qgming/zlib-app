@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +44,12 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         notifications.ensureChannel()
+        scope.launch {
+            while (isActive) {
+                delay(1_000)
+                notifications.refresh()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -154,6 +162,7 @@ class DownloadService : Service() {
         stopping = true
         job?.cancel()
         runner.stopForForegroundLimit(reason)
+        notifications.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
         stopSelf()
@@ -163,6 +172,7 @@ class DownloadService : Service() {
         job?.cancel()
         runner.cancelActiveTransfer()
         scope.cancel()
+        notifications.stop()
         super.onDestroy()
     }
 }

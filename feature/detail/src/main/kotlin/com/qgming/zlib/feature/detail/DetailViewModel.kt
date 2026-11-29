@@ -17,9 +17,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -58,8 +62,14 @@ class DetailViewModel internal constructor(
 
     private val _state = MutableStateFlow(DetailUiState())
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
-    private val _events = Channel<String>(Channel.BUFFERED)
-    val events = _events.receiveAsFlow()
+    private data class Notice(val message: String, val generation: Long)
+    private val _events = MutableSharedFlow<Notice>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val events = _events
+        .filter { visible && it.generation == feedbackGeneration.value && session == sessions.current() }
+        .map { it.message }
+    private val _feedbackGeneration = MutableStateFlow(0L)
+    internal val feedbackGeneration = _feedbackGeneration.asStateFlow()
+    private var visible = false
     private val _openFiles = Channel<ExistingDownload>(Channel.BUFFERED)
     val openFiles = _openFiles.receiveAsFlow()
 
@@ -92,8 +102,7 @@ class DetailViewModel internal constructor(
         detailRequest?.cancel()
         formatRequest?.cancel()
         downloadRequest?.cancel()
-        while (_events.tryReceive().isSuccess) { /* Discard previous-account feedback. */ }
-        while (_openFiles.tryReceive().isSuccess) { }
+        clearFeedback()
         _state.value = DetailUiState()
         return true
     }
@@ -129,6 +138,22 @@ class DetailViewModel internal constructor(
         val hash = lastHash ?: return
         _state.update { it.copy(book = null) }
         load(id, hash)
+    }
+
+    internal fun show() { visible = true }
+
+    internal fun hide() {
+        visible = false
+        clearFeedback()
+    }
+
+    private fun clearFeedback() {
+        _feedbackGeneration.value += 1
+        while (_openFiles.tryReceive().isSuccess) { }
+    }
+
+    private fun notice(message: String, requestedFeedback: Long) {
+        if (visible && requestedFeedback == feedbackGeneration.value) _events.tryEmit(Notice(message, requestedFeedback))
     }
 
     fun showFormats() {
@@ -185,6 +210,7 @@ class DetailViewModel internal constructor(
     private fun enqueueFile(selected: Book) {
         val requestGeneration = generation
         val requestSession = sessions.current()
+        val requestedFeedback = feedbackGeneration.value
         dismissFormats()
         _state.update { it.copy(enqueuing = true) }
         downloadRequest = viewModelScope.launch {
@@ -198,10 +224,10 @@ class DetailViewModel internal constructor(
             val result = enqueue(selected)
             if (generation != requestGeneration || sessions.current() != requestSession) return@launch
             _state.update { it.copy(enqueuing = false) }
-            _events.send(when (result) {
+            notice(when (result) {
                 is AppResult.Success -> appText(TextR.string.text_added_to_the_download_queue, selected.extension.uppercase())
                 is AppResult.Failure -> result.error.userMessage()
-            })
+            }, requestedFeedback)
         }
     }
 
@@ -212,11 +238,14 @@ class DetailViewModel internal constructor(
         val selected = _state.value.existingSelection ?: return
         val expectedSession = sessions.current()
         val requestedGeneration = generation
+        val requestedFeedback = feedbackGeneration.value
         dismissExisting()
         viewModelScope.launch {
             val file = findExisting(selected)
             if (requestedGeneration != generation || sessions.current() != expectedSession) return@launch
-            if (file == null) _events.send(appText(TextR.string.text_the_file_is_missing_or_unreadable_try_downloading_it_again)) else _openFiles.send(file)
+            if (!visible || requestedFeedback != feedbackGeneration.value) return@launch
+            if (file == null) notice(appText(TextR.string.text_the_file_is_missing_or_unreadable_try_downloading_it_again), requestedFeedback)
+            else _openFiles.send(file)
         }
     }
 
@@ -225,15 +254,16 @@ class DetailViewModel internal constructor(
         val selected = _state.value.existingSelection ?: return
         val requested = generation
         val expected = sessions.current()
+        val requestedFeedback = feedbackGeneration.value
         _state.update { it.copy(existing = null, existingSelection = null, enqueuing = true) }
         downloadRequest = viewModelScope.launch {
             val result = forceEnqueue(selected)
             if (requested != generation || sessions.current() != expected) return@launch
             _state.update { it.copy(enqueuing = false) }
-            _events.send(when (result) {
+            notice(when (result) {
                 is AppResult.Success -> appText(TextR.string.text_added_to_the_download_queue_again)
                 is AppResult.Failure -> result.error.userMessage()
-            })
+            }, requestedFeedback)
         }
     }
 

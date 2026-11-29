@@ -1,6 +1,7 @@
 package com.qgming.zlib.feature.detail
 
 import com.qgming.zlib.core.common.AppDispatchers
+import com.qgming.zlib.core.common.AppError
 import com.qgming.zlib.core.common.AppResult
 import com.qgming.zlib.core.data.library.BookRepository
 import com.qgming.zlib.core.data.download.ExistingDownload
@@ -21,6 +22,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,6 +37,115 @@ import okhttp3.mockwebserver.MockWebServer
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
+    @Test
+    fun `queue feedback is a single visible event and is not replayed on return`() = runTest {
+        withDetail { server, _, queued, viewModel ->
+            loadDetail(server, viewModel)
+            viewModel.show()
+            val messages = mutableListOf<String>()
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { messages += it } }
+            viewModel.downloadCurrent()
+            viewModel.downloadCurrent()
+            advanceUntilIdle()
+            assertEquals(listOf("EPUB 已加入下载队列"), messages)
+            assertEquals(1, queued.size)
+            collector.cancel()
+            viewModel.hide()
+            viewModel.show()
+            val replay = mutableListOf<String>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { replay += it } }
+            runCurrent()
+            assertTrue(replay.isEmpty())
+        }
+    }
+
+    @Test
+    fun `leaving while enqueue completes suppresses stale feedback even after returning`() = runTest {
+        val pending = CompletableDeferred<AppResult<Unit>>()
+        withDetail(enqueueResult = { pending.await() }) { server, _, queued, viewModel ->
+            loadDetail(server, viewModel)
+            viewModel.show()
+            val messages = mutableListOf<String>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { messages += it } }
+            viewModel.downloadCurrent()
+            runCurrent()
+            viewModel.hide()
+            viewModel.show()
+            pending.complete(AppResult.Success(Unit))
+            advanceUntilIdle()
+            assertEquals(1, queued.size)
+            assertFalse(viewModel.state.value.enqueuing)
+            assertTrue(messages.isEmpty())
+        }
+    }
+
+    @Test
+    fun `duplicate failure format download and explicit redownload use the same one shot feedback`() = runTest {
+        var result: AppResult<Unit> = AppResult.Failure(AppError.Parse("这本书已在下载队列中"))
+        var exists = false
+        withDetail(
+            findExisting = { if (exists) ExistingDownload(it, "content://test/book") else null },
+            enqueueResult = { result },
+        ) { server, _, _, viewModel ->
+            loadDetail(server, viewModel)
+            viewModel.show()
+            val messages = mutableListOf<String>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { messages += it } }
+            viewModel.downloadCurrent()
+            advanceUntilIdle()
+            assertEquals("这本书已在下载队列中", messages.single())
+
+            result = AppResult.Success(Unit)
+            server.enqueue(json("""{"success":1,"books":[{"id":8,"hash":"pdf","extension":"pdf"}]}"""))
+            viewModel.showFormats()
+            advanceUntilIdle()
+            viewModel.selectFormat("8:pdf")
+            advanceUntilIdle()
+            assertEquals("PDF 已加入下载队列", messages.last())
+
+            exists = true
+            viewModel.downloadCurrent()
+            advanceUntilIdle()
+            assertNotNull(viewModel.state.value.existing)
+            assertEquals(2, messages.size)
+            viewModel.redownload()
+            advanceUntilIdle()
+            assertEquals("已重新加入下载队列", messages.last())
+            assertEquals(3, messages.size)
+        }
+    }
+
+    @Test
+    fun `missing existing file emits feedback and account switch invalidates pending feedback`() = runTest {
+        var exists = true
+        val pending = CompletableDeferred<AppResult<Unit>>()
+        withDetail(
+            findExisting = { if (exists) ExistingDownload(it, "content://test/book") else null },
+            enqueueResult = { pending.await() },
+        ) { server, sessions, _, viewModel ->
+            loadDetail(server, viewModel)
+            viewModel.show()
+            val messages = mutableListOf<String>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { messages += it } }
+            viewModel.downloadCurrent()
+            advanceUntilIdle()
+            exists = false
+            viewModel.openExisting()
+            advanceUntilIdle()
+            assertEquals("文件已不存在或无法读取，请重试下载", messages.single())
+            messages.clear()
+            viewModel.downloadCurrent()
+            runCurrent()
+            val feedbackGeneration = viewModel.feedbackGeneration.value
+            sessions.clear()
+            runCurrent()
+            pending.complete(AppResult.Success(Unit))
+            advanceUntilIdle()
+            assertTrue(viewModel.feedbackGeneration.value > feedbackGeneration)
+            assertTrue(messages.isEmpty())
+        }
+    }
+
     @Test
     fun `direct download enqueues the exact current file once without requesting formats`() = runTest {
         withDetail { server, _, queued, viewModel ->
@@ -276,6 +388,7 @@ class DetailViewModelTest {
 
     private suspend fun TestScope.withDetail(
         findExisting: suspend (Book) -> ExistingDownload? = { null },
+        enqueueResult: suspend () -> AppResult<Unit> = { AppResult.Success(Unit) },
         block: suspend TestScope.(MockWebServer, SessionManager, MutableList<Book>, DetailViewModel) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -298,7 +411,7 @@ class DetailViewModelTest {
                 val queued = mutableListOf<Book>()
                 val viewModel = DetailViewModel(BookRepository(api), sessions, findExisting = findExisting, enqueue = { book ->
                     queued.add(book)
-                    AppResult.Success(Unit)
+                    enqueueResult()
                 })
                 block(server, sessions, queued, viewModel)
                 sessions.clear()

@@ -9,9 +9,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.qgming.zlib.core.common.R
+import com.qgming.zlib.core.common.downloadSpeedText
 import com.qgming.zlib.core.database.DownloadEntity
+import com.qgming.zlib.core.database.DownloadStates
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,8 +23,11 @@ import javax.inject.Singleton
 @Singleton
 class DownloadNotifications @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val speeds: DownloadSpeeds,
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val lifecycle = DownloadNotificationLifecycle()
+    private var current: DownloadEntity? = null
 
     fun ensureChannel() {
         val channel = NotificationChannel(
@@ -34,21 +41,83 @@ class DownloadNotifications @Inject constructor(
         manager.createNotificationChannel(channel)
     }
 
-    fun progress(item: DownloadEntity?): Notification = builder(item, false)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .setProgress(
-            100,
-            item?.let { percent(it.bytesWritten, it.totalBytes) } ?: 0,
-            item == null || item.totalBytes == null,
-        )
-        .build()
+    fun progress(item: DownloadEntity?): Notification = progress(
+        item,
+        liveUpdatesEnabled = Build.VERSION.SDK_INT >= 36 && NotificationManagerCompat.from(context).canPostPromotedNotifications(),
+    )
 
-    fun update(item: DownloadEntity) {
-        manager.notify(NOTIFICATION_ID, progress(item))
+    @Synchronized
+    internal fun progress(item: DownloadEntity?, liveUpdatesEnabled: Boolean): Notification {
+        val active = item?.state == DownloadStates.RESOLVING || item?.state == DownloadStates.DOWNLOADING
+        val percent = item?.takeIf { it.state == DownloadStates.DOWNLOADING }?.let { downloadPercent(it.bytesWritten, it.totalBytes) }
+        val builder = builder(item, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setProgress(100, percent ?: 0, percent == null)
+        if (active && liveUpdatesEnabled) {
+            builder
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(percent?.let { "$it%" })
+                .setStyle(
+                    NotificationCompat.ProgressStyle()
+                        .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
+                        .setProgress(percent ?: 0)
+                        .setProgressIndeterminate(percent == null),
+                )
+        }
+        if (item != null) builder.setDeleteIntent(dismissAction(item.id))
+        return builder.build()
     }
 
+    @Synchronized
+    internal fun begin(item: DownloadEntity) {
+        lifecycle.begin(item.id)
+        current = null
+        update(item)
+    }
+
+    @Synchronized
+    fun update(item: DownloadEntity) {
+        if (lifecycle.taskId != item.id) return
+        current = item
+        refresh()
+    }
+
+    /** Service-owned heartbeat also updates a stalled transfer, independently of Room's byte step. */
+    @Synchronized
+    internal fun refresh() {
+        val item = current ?: return
+        if (lifecycle.shouldPost(item.id, item.state, System.nanoTime())) {
+            manager.notify(NOTIFICATION_ID, progress(item))
+        }
+    }
+
+    @Synchronized
+    internal fun dismiss(id: String?, generation: String?) = lifecycle.dismiss(id, generation)
+
+    @Synchronized
+    internal fun finish(id: String) {
+        if (lifecycle.taskId == id) {
+            // Demote immediately while the service hands off to the next task or stops. A foreground
+            // notification cannot be cancelled via NotificationManager; stopForeground removes it.
+            if (lifecycle.shouldPost(id, "FINISHED", System.nanoTime())) {
+                manager.notify(NOTIFICATION_ID, progress(null))
+            }
+            current = null
+            lifecycle.finish(id)
+        }
+    }
+
+    @Synchronized
+    internal fun stop() {
+        current = null
+        lifecycle.taskId?.let(lifecycle::finish)
+    }
+
+    @Synchronized
     fun completed(item: DownloadEntity, bytes: Long, total: Long?) {
+        finish(item.id)
         manager.notify(
             COMPLETED_ID,
             builder(item.copy(state = "COMPLETED", bytesWritten = bytes, totalBytes = total), true)
@@ -59,7 +128,9 @@ class DownloadNotifications @Inject constructor(
         )
     }
 
+    @Synchronized
     fun failed(item: DownloadEntity, code: String) {
+        finish(item.id)
         manager.notify(
             COMPLETED_ID,
             builder(item, true)
@@ -76,7 +147,7 @@ class DownloadNotifications @Inject constructor(
             .setContentTitle(item?.title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.zlib_download_title))
             .setContentText(
                 item?.let {
-                    if (completed) appText(TextR.string.text_download_complete) else progressText(it.bytesWritten, it.totalBytes)
+                    if (completed) appText(TextR.string.text_download_complete) else progressText(it)
                 } ?: appText(TextR.string.text_preparing_download),
             )
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -90,6 +161,17 @@ class DownloadNotifications @Inject constructor(
         }
         return builder
     }
+
+    private fun dismissAction(id: String): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, DownloadNotificationDismissReceiver::class.java)
+            .setAction(ACTION_DISMISS)
+            .setData(android.net.Uri.Builder().scheme("zlib-download").authority("notification").appendPath(lifecycle.generation.toString()).build())
+            .putExtra(DownloadServiceActions.EXTRA_ID, id)
+            .putExtra(EXTRA_GENERATION, lifecycle.generation),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun action(action: String, id: String, offset: Int): PendingIntent {
         val intent = Intent(context, DownloadService::class.java)
@@ -115,14 +197,15 @@ class DownloadNotifications @Inject constructor(
         )
     }
 
-    private fun percent(written: Long, total: Long?): Int {
-        if (total == null || total <= 0) return 0
-        return (written * 100 / total).toInt().coerceIn(0, 100)
-    }
-
-    private fun progressText(written: Long, total: Long?): String {
-        val w = "%.1f MB".format(written / 1024.0 / 1024.0)
-        return if (total == null) w else "$w / %.1f MB".format(total / 1024.0 / 1024.0)
+    private fun progressText(item: DownloadEntity): String {
+        if (item.state == DownloadStates.RESOLVING) return appText(TextR.string.text_resolving_url)
+        if (item.state == DownloadStates.QUEUED) return appText(TextR.string.text_waiting_to_retry_download)
+        val speed = speeds.speed.value?.takeIf { it.taskId == item.id }?.bytesPerSecond ?: 0L
+        val status = appText(TextR.string.text_downloading_with_speed, downloadSpeedText(speed))
+        val written = "%.1f MB".format(item.bytesWritten / 1024.0 / 1024.0)
+        val total = item.totalBytes?.takeIf { it > 0 }
+        val progress = if (total == null) written else "$written / %.1f MB".format(total / 1024.0 / 1024.0)
+        return "$status · $progress"
     }
 
     private fun label(code: String): String = when (code) {
@@ -143,5 +226,7 @@ class DownloadNotifications @Inject constructor(
         const val CHANNEL_ID = "zlib_downloads"
         const val NOTIFICATION_ID = 1001
         const val COMPLETED_ID = 1002
+        internal const val ACTION_DISMISS = "com.qgming.zlib.download.NOTIFICATION_DISMISSED"
+        internal const val EXTRA_GENERATION = "notification_generation"
     }
 }

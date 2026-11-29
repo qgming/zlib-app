@@ -168,7 +168,11 @@ class DownloadRunner @Inject constructor(
                     try {
                         if (!runItem(item)) break
                     } finally {
-                        controls.finished()
+                        try {
+                            notifications.finish(item.id)
+                        } finally {
+                            controls.finished()
+                        }
                     }
                 }
             } finally {
@@ -208,7 +212,7 @@ class DownloadRunner @Inject constructor(
     private suspend fun runItem(item: DownloadEntity): Boolean {
         val dao = database.downloadDao()
         dao.update(item.id, DownloadStates.RESOLVING, item.bytesWritten, item.totalBytes, null, now())
-        notifications.update(dao.byId(item.id) ?: item)
+        notifications.begin(dao.byId(item.id) ?: item.copy(state = DownloadStates.RESOLVING))
 
         var attempt = 1
         var lastBytes = item.bytesWritten
@@ -217,6 +221,8 @@ class DownloadRunner @Inject constructor(
         val attemptedAccounts = mutableSetOf<String>()
         while (true) {
             val current = dao.byId(item.id) ?: break
+            if (current.state != DownloadStates.RESOLVING) dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
+            notifications.update(current.copy(state = DownloadStates.RESOLVING))
             val requestSession = sessions.current()
             val outcome = try {
                 engine.download(current, requestSession) { written, total ->
@@ -271,6 +277,7 @@ class DownloadRunner @Inject constructor(
                     }
                     if (isRetryable(error) && attempt < 4) {
                         dao.updateState(item.id, DownloadStates.QUEUED, null, now())
+                        notifications.update(current.copy(state = DownloadStates.QUEUED, bytesWritten = lastBytes, totalBytes = lastTotal))
                         delay(1_000L shl (attempt - 1))
                         attempt++
                         continue

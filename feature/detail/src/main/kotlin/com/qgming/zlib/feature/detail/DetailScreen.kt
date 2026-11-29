@@ -37,9 +37,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -52,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.net.toUri
 import com.qgming.zlib.core.designsystem.ZlibBookCommentCard
 import com.qgming.zlib.core.designsystem.ZlibBookDescriptionCard
@@ -66,6 +67,7 @@ import com.qgming.zlib.core.designsystem.ZlibPage
 import com.qgming.zlib.core.designsystem.ZlibPublicationCard
 import com.qgming.zlib.core.designsystem.ZlibStateCard
 import com.qgming.zlib.core.designsystem.ZlibToastHost
+import com.qgming.zlib.core.designsystem.rememberZlibToastHostState
 import com.qgming.zlib.core.designsystem.ZlibBookGrid
 import com.qgming.zlib.core.designsystem.ZlibBookTile
 import com.qgming.zlib.core.designsystem.ZlibBookOpenRequest
@@ -102,7 +104,10 @@ fun DetailScreen(
     val favorite by favoriteViewModel.state.collectAsStateWithLifecycle()
     val similar by similarViewModel.state.collectAsStateWithLifecycle()
     val comments by commentsViewModel.state.collectAsStateWithLifecycle()
+    val feedbackGeneration by viewModel.feedbackGeneration.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val toast = rememberZlibToastHostState(feedbackGeneration)
     val activity = remember(context) { context.findDetailActivity() }
     val pickerViewModel = hiltViewModel<BooklistPickerViewModel>(key = "$id:$hash:booklist-picker")
     val picker by pickerViewModel.state.collectAsStateWithLifecycle()
@@ -112,30 +117,38 @@ fun DetailScreen(
         }
     }
     ZlibToastHost(pickerViewModel.events, key = picker.toastKey)
+    LifecycleStartEffect(viewModel, active) {
+        if (active) viewModel.show()
+        onStopOrDispose { viewModel.hide() }
+    }
+    if (active) {
+        ZlibToastHost(viewModel.events, key = feedbackGeneration)
+        ZlibToastHost(toast, key = feedbackGeneration)
+    }
     val locale = LocalConfiguration.current.locales[0]
     var descriptionExpanded by rememberSaveable(id, hash) { mutableStateOf(false) }
-    var notice by remember(id, hash) { mutableStateOf<String?>(null) }
     LaunchedEffect(id, hash) { viewModel.load(id, hash) }
     LaunchedEffect(id, hash) { favoriteViewModel.load(id) }
     LaunchedEffect(state.book?.ref) { if (state.book != null) similarViewModel.load(id, hash) }
     LaunchedEffect(active, state.book?.id) {
         if (active) state.book?.id?.let(commentsViewModel::showPreview)
     }
-    LaunchedEffect(viewModel) { viewModel.events.collect { notice = it } }
-    LaunchedEffect(viewModel, context) {
-        viewModel.openFiles.collect { file ->
-            try {
-                val uri = file.uri.toUri()
-                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, EbookFiles.mimeType(file.book.extension))
-                    clipData = ClipData.newRawUri(file.book.title, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                })
-            } catch (_: ActivityNotFoundException) { notice = appText(TextR.string.text_no_app_can_open_this_format_please_install_a_reader) }
-            catch (_: SecurityException) { notice = appText(TextR.string.text_cannot_access_the_file_grant_download_folder_access_again) }
+    LaunchedEffect(viewModel, context, active, lifecycleOwner, toast) {
+        if (!active) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.openFiles.collect { file ->
+                try {
+                    val uri = file.uri.toUri()
+                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, EbookFiles.mimeType(file.book.extension))
+                        clipData = ClipData.newRawUri(file.book.title, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    })
+                } catch (_: ActivityNotFoundException) { toast.showMessage(appText(TextR.string.text_no_app_can_open_this_format_please_install_a_reader)) }
+                catch (_: SecurityException) { toast.showMessage(appText(TextR.string.text_cannot_access_the_file_grant_download_folder_access_again)) }
+            }
         }
     }
-    LaunchedEffect(state.book) { if (state.book == null) notice = null }
 
     ZlibPage(
         title = stringResource(TextR.string.text_book_details),
@@ -177,7 +190,6 @@ fun DetailScreen(
                 } else {
                     fullWidthItem("detail-actions") {
                         BookActions(
-                            message = notice,
                             downloading = state.enqueuing || state.formats != null || state.existing != null,
                             onVersions = viewModel::showFormats,
                             onDownload = viewModel::downloadCurrent,
@@ -331,7 +343,6 @@ private fun ContributorText(authors: String, onSearch: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookActions(
-    message: String?,
     downloading: Boolean,
     onVersions: () -> Unit,
     onDownload: () -> Unit,
@@ -358,14 +369,6 @@ private fun BookActions(
                     Text(stringResource(TextR.string.text_book_preview))
                 }
             }
-        }
-        if (message != null) {
-            Text(
-                text = message,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
         }
     }
 }

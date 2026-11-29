@@ -367,6 +367,7 @@
     <string name="text_resolving_url">"解析地址"</string>
     <string name="text_downloading">"下载中"</string>
     <string name="text_downloading_with_speed">"下载中 · %1$s"</string>
+    <string name="text_waiting_to_retry_download">"等待重试下载"</string>
     <string name="text_download_foreground_unavailable">"系统暂时无法启动下载，返回应用后可继续"</string>
     <string name="text_download_foreground_timeout">"后台下载已达系统时限，进度已保留"</string>
     <string name="text_failed">"失败"</string>

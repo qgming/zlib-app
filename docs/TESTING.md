@@ -524,3 +524,19 @@ APK 为 `app/build/release/zhishi-1.4.0-universal.apk`，5,202,010 字节，SHA-
 唯一正式通用 APK 为 `app/build/release/zhishi-1.5.2-universal.apk`，5,721,370 字节，SHA-256 `6b3909f960d48ff220edc56f21e5e01bead287e4ae48d68d253fc0beec1b9dc4`，与校验文件一致。原签名证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`、包名 `com.qgming.zlib`、`1.5.2`／`versionCode=10`、minSdk 33／targetSdk 37、非 debuggable、四种 ABI 各两份原生库、16 KB ZIP 对齐及六份许可逐字节核对均通过。未生成调试或独立架构 APK。
 
 沿用本轮真机安装授权，通过 `adb -s 4993375f install -r` 成功覆盖安装至 `M332BF`，更新时间为 `2026-11-29 21:59:21`，首次安装时间保持 `2026-11-21 23:42:05`，保留应用数据；设备端 `base.apk` 的 SHA-256 与上述新构建一致。未自动发起真实图书下载或消耗账号额度，网络吞吐与玻璃材质仍需用户实际使用验收；未递增版本、提交或公开发布。
+
+## 35. 下载 Toast、实时通知与 1.5.3（2026-11-29）
+
+按 ADR-129 移除详情下载按钮下方的常驻反馈，入队、重复入队、重新下载及打开已有文件失败统一交给系统短 Toast。无重放事件附带页面代次并核对当前会话，停止页面／切换会话时取消旧提示；待完成的旧操作不会在重新进入后补弹。已有文件选择与含重试操作的错误面板保留。
+
+图书下载通知使用 AndroidX 的标准 `ProgressStyle`，Android 16+ 且系统允许时请求实时展示，已知大小附百分比短文字，未知大小和解析阶段使用不确定进度；普通通知也同步 KB/s／MB/s 速度。通知约每秒刷新，状态变化立即更新，重试等待撤销实时请求。用户移除由非导出接收器按任务与每次运行随机标识记录，后续进度和自动重试不重新发布；完成、失败、暂停、取消或服务结束停止刷新，结果通知保持普通样式。
+
+新增 16 项回归：`DownloadNotificationLifecycleTest` 的 5 项覆盖节流、立即状态转换、移除后重试、显式重新开始、旧进程删除意图隔离、结束清理及大字节数百分比；`DownloadNotificationsTest` 的 6 项用 Robolectric Android 35／36 验证标准进度、实时请求字段、百分比／未知总量、速度、按钮及精确引用、移除和结束；`DetailViewModelTest` 的 4 项覆盖一次性入队反馈、离开后完成、重复入队／格式选择／重新下载、文件缺失及切号；下载模块的 `ZlibToastTest` 验证实际短 Toast、替换取消、STOP 后取消与无重放、反馈代次变更及退出取消。定向测试通过，日志为 `build/download-notifications-targeted.log` 与 `build/download-toast-targeted.log`。
+
+Robolectric 的 Android 16 镜像中 `hasPromotableCharacteristics()` 仍要求 `colorized=true`，与当前官方文档明确禁止该设置的规则不同。因此测试直接核对官方要求的持续标志、标题、标准样式、无自定义 RemoteViews／分组摘要／着色以及提升请求，不把该旧镜像的资格判断或单测通过记为真机已提升；实际状态栏和锁屏展示仍由系统／ROM／用户设置决定。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（8 分 53 秒），日志为 `build/release-1.5.3-verification.log`。13 个模块、84 个套件共 572 项单测全部通过，失败／错误／跳过为 0；13 份 lint 报告无 error，保留原有 6 条 warning（`EmptySuperCall`、4 条 `UnusedResources`、`ModifierParameter`）。
+
+唯一正式通用 APK 为 `app/build/release/zhishi-1.5.3-universal.apk`，5,721,918 字节，SHA-256 `681b5255c13387071779b7590a73e4d5907f40d79ab5f94a10c5f642a1d67fa2`，与校验文件一致。原签名证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`、包名、`1.5.3`／`versionCode=11`、minSdk 33／targetSdk 37、非 debuggable、四 ABI 各两份原生库、16 KB ZIP 对齐及六份许可原文字节核对均通过。验证汇总保存于忽略的 `build/release-1.5.3-validation.json`，未生成调试或独立架构 APK。
+
+真机在构建期间重新连接，沿用安装授权以 `adb -s 4993375f install -r` 成功覆盖安装至 `M332BF`（API 37）。系统复核版本为 `1.5.3`／`versionCode=11`，更新时间 `2026-11-29 22:46:45`，首次安装时间保持 `2026-11-21 23:42:05`，应用数据保留；设备端 `base.apk` 的 SHA-256 与本地包一致，实时通知权限 `POST_PROMOTED_NOTIFICATIONS` 显示 `granted=true`。安装与权限核对不等同于实际图书下载的实时通知提升验收；没有自动启动真实下载或消耗额度。本轮未提交、推送或公开发布。
