@@ -7,11 +7,11 @@
 `app/build.gradle.kts` 的 `appVersionName` 使用 SemVer，`appVersionCode` 每次公开发布递增。
 Git 标签为 `v<appVersionName>`，例如 `v1.0.0`。同一版本的所有架构与通用包使用相同 versionCode，便于互相覆盖安装和后续更新。
 
-当前正式版为 `1.5.3`（`versionCode=11`），于 2026-11-29 23:12:22（北京时间，UTC 为 15:12:22）发布为 `v1.5.3` 并设为 Latest，标签指向构建源码提交 `454cdd38af51a52860a136e664590969b3f82460`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.3.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
+当前正式版为 `1.5.4`（`versionCode=12`），于 2026-12-02 15:59:27 UTC（北京时间 23:59:27）发布为 `v1.5.4` 并设为 Latest，标签指向构建源码提交 `899f9562998bda0de8c8f5a236e664e2e2b68d0f`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.4.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
 
-待发布版本为 `1.5.4`（`versionCode=12`）：按 ADR-131 在版权受限图书详情增加中英文引用卡片，并汇总 ADR-130 的搜索序号、不可下载识别、下载管理批量恢复／额度重试与详情文字复制。沿用包名和原签名；更新正文为 `docs/releases/v1.5.4.md`。本地完整构建与验证已完成：86 个套件、584 项单测全部通过，15 份 lint 报告无 error；唯一正式通用包为 5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，原签名、四 ABI、16 KB ZIP 对齐及校验和核对通过。用户已明确要求提交全部修改并发布最新版 Release；提交、标签与公开资产核验在发布完成后补充。
+上一正式版为 `1.5.3`（`versionCode=11`），于 2026-11-29 23:12:22（北京时间，UTC 为 15:12:22）发布为 `v1.5.3` 并当时设为 Latest，标签指向构建源码提交 `454cdd38af51a52860a136e664590969b3f82460`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.3.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
 
-上一正式版为 `1.5.2`（`versionCode=10`），于 2026-11-28 14:10:39（北京时间，UTC 为 06:10:39）发布为 `v1.5.2` 并当时设为 Latest，标签指向构建源码提交 `c636ff8e8eae5dbe4695da11783ae8bae4382eb5`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.2.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
+此前正式版为 `1.5.2`（`versionCode=10`），于 2026-11-28 14:10:39（北京时间，UTC 为 06:10:39）发布为 `v1.5.2` 并当时设为 Latest，标签指向构建源码提交 `c636ff8e8eae5dbe4695da11783ae8bae4382eb5`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.2.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
 
 此前正式版为 `1.5.1`（`versionCode=9`），于 2026-11-27 13:43:43（北京时间，UTC 为 05:43:43）发布为 `v1.5.1` 并在当时设为 Latest，标签指向构建源码提交 `89ffb9a455935be37867cf0a59dbf8348c5913bc`。用户明确授权设置版本、编写日志、提交当前全部改动及正式发布；更新正文为 `docs/releases/v1.5.1.md`，线上正文与文件完全一致。草稿资产与发布后的公开下载均已核验，不替换此前版本资产。
 
@@ -216,4 +216,6 @@ ADR-105/106 的本地构建仅生成 `app/build/release/zhishi-1.4.0-universal.a
 - 唯一正式通用包为 `app/build/release/zhishi-1.5.4-universal.apk`，5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，与 `SHA256SUMS.txt` 一致。`apksigner` 验证成功，原证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`（`CN=qgming, C=CN`）；包名 `com.qgming.zlib`、`1.5.4`／`versionCode=12`、minSdk 33、targetSdk 37，ZIP 含 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四种 ABI，共 8 个原生库，16 KB ZIP 对齐通过。
 - 中英文引用卡片由 Robolectric／Compose 渲染核对，截图位于 `feature/detail/build/reports/detail-ui/unavailable-quote-chinese.png` 与 `unavailable-quote-english.png`；中文使用用户最终确认的译文及「— 普拉文·拉尔」，英文保留用户原文及「— Pravin Lal」。
 - 本轮未连接或操作真机，未新增真实账号、下载或额度消耗；实际设备上的视觉、触摸与业务链路仍由用户验收。
+- 构建源码提交 `899f9562998bda0de8c8f5a236e664e2e2b68d0f` 已推送 `origin/main`，`v1.5.4` 标签指向该提交。2026-12-02 15:59:27 UTC（北京时间 23:59:27）正式发布 `https://github.com/qgming/zlib-app/releases/tag/v1.5.4`，非草稿、非预发布并设为 Latest；三个附件为 `zhishi-1.5.4-universal.apk`（5,741,282 字节）、`SHA256SUMS.txt`（93 字节）及 `v1.5.4.md`（1,854 字节）。
+- 草稿阶段核对正文、名称、大小与 GitHub SHA-256；公开后无凭据重新下载三个附件均为 HTTP 200，逐字节与本地一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.4`；匿名 latest API 返回 HTTP 403，明确为 API rate limit exceeded，不记为应用更新检查成功。公开下载文件保存于忽略的 `build/release-1.5.4-publication/`。
 

@@ -555,4 +555,6 @@ Robolectric 的 Android 16 镜像中 `hasPromotableCharacteristics()` 仍要求 
 
 唯一正式通用包 `app/build/release/zhishi-1.5.4-universal.apk` 为 5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，与 `SHA256SUMS.txt` 一致。`apksigner` 验证成功，原证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`（`CN=qgming, C=CN`）；`aapt dump badging` 核对包名 `com.qgming.zlib`、`1.5.4`／`versionCode=12`、minSdk 33、targetSdk 37。ZIP 内 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四种 ABI 共 8 个原生库，`zipalign -c -P 16 -v 4` 通过。未生成调试包或独立架构 APK，也未上传构建产物到源码提交。
 
-用户于 2026-12-02 明确要求提交全部修改并发布最新版；本轮未连接或操作设备，未安装应用、未使用真实账号、未发起图书下载或消耗额度。引用卡片截图与静态验证不能代替真机玻璃材质、触摸体验和真实下载链路的用户验收。
+用户随后明确要求提交全部修改并发布最新版。构建源码提交 `899f9562998bda0de8c8f5a236e664e2e2b68d0f` 已推送 `origin/main`，`v1.5.4` 标签指向该提交；2026-12-02 15:59:27 UTC（北京时间 23:59:27）正式发布 `https://github.com/qgming/zlib-app/releases/tag/v1.5.4`，非草稿、非预发布并设为 Latest。三个附件为 APK（5,741,282 字节）、`SHA256SUMS.txt`（93 字节）与 `v1.5.4.md`（1,854 字节）；草稿及公开后均核对 SHA-256，公开附件匿名下载均为 HTTP 200 且与本地逐字节一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.4`；匿名 latest API 返回 HTTP 403、明确为 API rate limit exceeded 且剩余额度 0，不记为应用更新检查成功。
+
+本轮未连接或操作设备，未安装应用、未使用真实账号、未发起图书下载或消耗额度。引用卡片截图与静态验证不能代替真机玻璃材质、触摸体验和真实下载链路的用户验收。

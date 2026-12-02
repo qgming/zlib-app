@@ -45,7 +45,7 @@
 
 前往 **[GitHub Releases](https://github.com/qgming/zlib-app/releases/latest)** 下载正式版 APK。最低支持 **Android 13**，无需 Google Play 服务。
 
-当前正式版为 **[v1.5.3](https://github.com/qgming/zlib-app/releases/tag/v1.5.3)**，可直接下载 **[通用 APK](https://github.com/qgming/zlib-app/releases/download/v1.5.3/zhishi-1.5.3-universal.apk)**。完整变化见 [1.5.3 更新日志](docs/releases/v1.5.3.md)。
+当前正式版为 **[v1.5.4](https://github.com/qgming/zlib-app/releases/tag/v1.5.4)**，可直接下载 **[通用 APK](https://github.com/qgming/zlib-app/releases/download/v1.5.4/zhishi-1.5.4-universal.apk)**。完整变化见 [1.5.4 更新日志](docs/releases/v1.5.4.md)。
 
 ## 核心功能
 
@@ -164,7 +164,7 @@ SHA256SUMS.txt
 日常打包统一使用以上正式通用版任务，只生成一个签名 APK，不附带调试包或独立架构包。
 
 发布时同步递增 `appVersionName` / `appVersionCode`，使用对应的 `vMAJOR.MINOR.PATCH` 标签创建正式 Release，
-填写真实更新日志并上传上述资产。当前线上正式版为 1.5.3 / versionCode=11；工作区已切换为待发布 1.5.4 / versionCode=12，包名和原签名保持不变，更新日志见 [1.5.4 更新日志](docs/releases/v1.5.4.md)。1.5.4 尚未发布。具体校验与发布流程见 [发布说明](docs/RELEASING.md)。
+填写真实更新日志并上传上述资产。当前线上正式版为 1.5.4 / versionCode=12，包名和原签名保持不变，更新日志见 [1.5.4 更新日志](docs/releases/v1.5.4.md)。具体校验与发布流程见 [发布说明](docs/RELEASING.md)。
 正式构建启用 R8 优化和资源裁剪，通用包包含全部四种架构。
 
 ## 文档
