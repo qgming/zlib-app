@@ -66,6 +66,9 @@ class DownloadRepository @Inject constructor(
      * discarded, but an existing readable file is never overwritten or deleted.
      */
     suspend fun enqueue(book: Book, forceRedownload: Boolean): AppResult<Unit> = withContext(dispatchers.io) {
+        if (!book.downloadable) {
+            return@withContext AppResult.Failure(AppError.Unsupported(appText(TextR.string.text_book_download_unavailable)))
+        }
         val tree = directoryStore.ensureLoaded()?.toString()
         if (tree == null) {
             return@withContext AppResult.Failure(AppError.Parse(appText(TextR.string.text_choose_a_download_folder_in_settings_first)))
@@ -214,6 +217,25 @@ class DownloadRepository @Inject constructor(
         startQueueService()
     }
 
+    /** Re-queues all paused, failed, or cancelled tasks (excluding copyright-unavailable items) in queue order. */
+    suspend fun resumeAll(): AppResult<Int> = withContext(dispatchers.io) {
+        directoryStore.ensureLoaded()
+        resumeAllDownloads(
+            currentTree = { directoryStore.currentUri()?.toString() },
+            allRestartable = downloads::allRestartable,
+            hasActive = { downloads.nextActive() != null },
+            clearContinuationAndPart = { tree, id ->
+                journal.setContinuation(tree, id, null)
+                directoryStore.deletePart(id)
+            },
+            runTransaction = { block -> database.withTransaction { block() } },
+            lookup = downloads::byId,
+            resetProgress = downloads::resetProgress,
+            markQueued = { id, now -> downloads.updateState(id, DownloadStates.QUEUED, null, now) },
+            startService = ::startQueueService,
+        )
+    }
+
     suspend fun remove(id: String) = withContext(dispatchers.io) {
         // The Service joins its writer before deleting the record or .part file.
         sendAction(DownloadServiceActions.REMOVE, id)
@@ -301,5 +323,62 @@ class DownloadRepository @Inject constructor(
 
     companion object {
         val IO = Dispatchers.IO
+    }
+}
+
+private val RESTARTABLE_DOWNLOAD_STATES = setOf(
+    DownloadStates.PAUSED,
+    DownloadStates.FAILED,
+    DownloadStates.CANCELLED,
+)
+
+internal suspend fun resumeAllDownloads(
+    currentTree: suspend () -> String?,
+    allRestartable: suspend () -> List<DownloadEntity>,
+    hasActive: suspend () -> Boolean,
+    clearContinuationAndPart: suspend (tree: String, id: String) -> Unit,
+    runTransaction: suspend (suspend () -> Unit) -> Unit,
+    lookup: suspend (String) -> DownloadEntity?,
+    resetProgress: suspend (String) -> Unit,
+    markQueued: suspend (id: String, now: Long) -> Unit,
+    startService: suspend () -> AppResult<Unit>,
+    clock: () -> Long = System::currentTimeMillis,
+): AppResult<Int> {
+    val tree = currentTree()
+        ?: return AppResult.Failure(AppError.Parse(appText(TextR.string.text_choose_a_download_folder_in_settings_first)))
+    val candidates = allRestartable()
+    if (candidates.isEmpty()) {
+        return if (hasActive()) {
+            when (val started = startService()) {
+                is AppResult.Success -> AppResult.Success(0)
+                is AppResult.Failure -> started
+            }
+        } else {
+            AppResult.Success(0)
+        }
+    }
+    val resetIds = mutableSetOf<String>()
+    candidates.forEach { item ->
+        if (item.error == DownloadCodes.RANGE || item.error == DownloadCodes.INVALID) {
+            clearContinuationAndPart(tree, item.id)
+            resetIds += item.id
+        }
+    }
+    val now = clock()
+    var startedCount = 0
+    runTransaction {
+        candidates.forEach { candidate ->
+            val current = lookup(candidate.id) ?: return@forEach
+            if (current.state in RESTARTABLE_DOWNLOAD_STATES && current.error != DownloadCodes.UNAVAILABLE) {
+                if (current.id in resetIds) resetProgress(current.id)
+                markQueued(current.id, now)
+                startedCount++
+            }
+        }
+    }
+    if (startedCount == 0 && !hasActive()) return AppResult.Success(0)
+    return when (val started = startService()) {
+        is AppResult.Success -> AppResult.Success(startedCount)
+        is AppResult.Failure -> started
     }
 }

@@ -27,6 +27,8 @@ data class Book(
     val interestScore: Double? = null,
     val qualityScore: Double? = null,
     val href: String = "",
+    /** False when full EAPI book metadata indicates the book cannot be downloaded (e.g. copyright restriction). */
+    val downloadable: Boolean = true,
     val localUri: String? = null,
     val downloadedAt: Long? = null,
     val historyDate: String? = null,

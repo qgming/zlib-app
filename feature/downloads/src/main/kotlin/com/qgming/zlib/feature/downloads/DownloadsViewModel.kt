@@ -133,6 +133,18 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    fun downloadAll() {
+        val generation = feedbackGeneration.value
+        viewModelScope.launch {
+            when (val result = repository.resumeAll()) {
+                is AppResult.Success -> if (result.value > 0) {
+                    emitMessage(appText(TextR.string.text_started_all_downloads, result.value), generation)
+                }
+                is AppResult.Failure -> emitMessage(result.error.userMessage(), generation)
+            }
+        }
+    }
+
     fun cancel(id: String) {
         viewModelScope.launch { repository.cancel(id) }
     }

@@ -72,8 +72,11 @@ class DownloadLinkResponseTest {
 
     @Test
     fun `JSON with a denied missing or unsafe link fails before file transfer`() {
+        enqueue("""{"success":1,"file":{"downloadLink":"$link","allowDownload":false}}""", "text/html")
+        response().use {
+            assertIs<AppError.Unsupported>(assertIs<AppResult.Failure>(DownloadLinkParser.fromResponse(it)).error)
+        }
         val invalid = listOf(
-            """{"success":1,"file":{"downloadLink":"$link","allowDownload":false}}""",
             """{"success":1,"file":null}""",
             """{"success":1,"file":"http://cdn.example/book.epub"}""",
             """{"success":1,"file":"https://user:password@cdn.example/book.epub"}""",

@@ -379,6 +379,26 @@ class DetailViewModelTest {
         }
     }
 
+    @Test
+    fun `non downloadable book blocks both direct download and formats fetch`() = runTest {
+        withDetail { server, _, queued, viewModel ->
+            server.enqueue(json("""{"success":1,"book":{"id":25614638,"hash":"b55cb3","title":"北京的人力车夫","author":"史明正","extension":"epub","filesize":1471204,"active":1,"deleted":0}}"""))
+            viewModel.load("25614638", "b55cb3")
+            advanceUntilIdle()
+            assertEquals("/eapi/book/25614638/b55cb3", server.nextPath())
+            assertFalse(assertNotNull(viewModel.state.value.book).downloadable)
+
+            viewModel.downloadCurrent()
+            viewModel.showFormats()
+            advanceUntilIdle()
+
+            assertTrue(queued.isEmpty())
+            assertNull(viewModel.state.value.formats)
+            assertFalse(viewModel.state.value.enqueuing)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
     private fun TestScope.loadDetail(server: MockWebServer, viewModel: DetailViewModel) {
         server.enqueue(json("""{"success":1,"book":{"id":7,"hash":"abc","title":"Test title","author":"Author","extension":"epub","filesize":2048}}"""))
         viewModel.load("7", "abc")

@@ -66,6 +66,22 @@ internal object DownloadLinkParser {
         return (root["error"] as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 
+    /**
+     * Returns the plain-text disallow reason (or empty string when no reason text is supplied) if
+     * the JSON envelope explicitly sets `file.allowDownload` to false/0; null otherwise.
+     */
+    fun disallowMessage(body: String): String? {
+        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+        if ((root["success"] as? JsonPrimitive)?.content == "0") return null
+        val file = root["file"] as? JsonObject ?: return null
+        val allowed = (file["allowDownload"] as? JsonPrimitive)?.content
+        if (allowed != "0" && allowed != "false") return null
+        return (file["disallowDownloadMessage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.replace(HTML_TAG, " ")
+            ?.trim()
+            .orEmpty()
+    }
+
     fun extract(body: String): String? {
         val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
         if ((root["success"] as? JsonPrimitive)?.content == "0") return null
@@ -96,4 +112,5 @@ internal object DownloadLinkParser {
     private const val MAX_PROTOCOL_BYTES = 64 * 1024L
     private val UTF8_BOM = "efbbbf".decodeHex()
     private val PROTOCOL_FIELDS = setOf("success", "file", "url", "link", "download")
+    private val HTML_TAG = Regex("<[^>]+>")
 }

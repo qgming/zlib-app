@@ -127,7 +127,8 @@ fun ZlibBookMetadataChips(
     val locale = LocalConfiguration.current.locales[0]
     val languageLocale = Locale.forLanguageTag(stringResource(TextR.string.text_content_language_locale))
     val chips = remember(book, locale, search, languageLocale) { book.detailChips(locale, search, languageLocale) }
-    if (chips.isEmpty()) return
+    val showUnavailable = search && !book.downloadable
+    if (chips.isEmpty() && !showUnavailable) return
 
     val colors = MiuixTheme.colorScheme
     FlowRow(
@@ -135,6 +136,25 @@ fun ZlibBookMetadataChips(
         horizontalArrangement = horizontalArrangement,
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
     ) {
+        if (showUnavailable) {
+            val unavailableDesc = stringResource(TextR.string.text_book_download_unavailable)
+            Row(
+                modifier = Modifier
+                    .background(colors.error.copy(alpha = 0.14f), PillShape)
+                    .clearAndSetSemantics { contentDescription = unavailableDesc }
+                    .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 2.dp else 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(TextR.string.text_book_unavailable_badge),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         chips.forEach { chip ->
             if (chip.field == BookDetailField.Rating) {
                 ZlibBookRatingChip(book, compact = compact, background = chipColor)
@@ -229,6 +249,26 @@ fun ZlibBookDescriptionCard(text: AnnotatedString, expanded: Boolean, onToggle: 
 }
 
 @Composable
+fun ZlibBookUnavailableQuoteCard() {
+    val bodyStyle = MiuixTheme.textStyles.body2
+    ZlibCard {
+        Text(
+            text = stringResource(TextR.string.text_book_unavailable_quote),
+            modifier = Modifier.fillMaxWidth(),
+            style = bodyStyle.copy(lineHeight = bodyStyle.fontSize * 1.65f),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(TextR.string.text_book_unavailable_quote_attribution),
+            modifier = Modifier.fillMaxWidth(),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
 fun ZlibPublicationCard(book: Book, onSearchPublisher: (String) -> Unit) {
     val fields = remember(book) { book.publicationFields() }
     if (fields.isEmpty()) return
@@ -257,27 +297,31 @@ fun ZlibPublicationCard(book: Book, onSearchPublisher: (String) -> Unit) {
                         color = colors.onSurfaceVariantSummary,
                     )
                     if (isPublisher) {
-                        Text(
-                            text = buildAnnotatedString {
-                                withLink(LinkAnnotation.Clickable(
-                                    tag = searchLabel,
-                                    styles = TextLinkStyles(SpanStyle(color = colors.primary, fontWeight = FontWeight.Medium)),
-                                    linkInteractionListener = { onSearchPublisher(value) },
-                                )) { append(value) }
-                            },
-                            modifier = Modifier.weight(2f).semantics {
-                                onClick(label = searchLabel) { onSearchPublisher(value); true }
-                            },
-                            style = MiuixTheme.textStyles.footnote1,
-                            textAlign = TextAlign.End,
-                        )
+                        SelectionContainer(modifier = Modifier.weight(2f)) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    withLink(LinkAnnotation.Clickable(
+                                        tag = searchLabel,
+                                        styles = TextLinkStyles(SpanStyle(color = colors.primary, fontWeight = FontWeight.Medium)),
+                                        linkInteractionListener = { onSearchPublisher(value) },
+                                    )) { append(value) }
+                                },
+                                modifier = Modifier.fillMaxWidth().semantics {
+                                    onClick(label = searchLabel) { onSearchPublisher(value); true }
+                                },
+                                style = MiuixTheme.textStyles.footnote1,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                     } else {
-                        Text(
-                            text = value,
-                            modifier = Modifier.weight(2f),
-                            style = MiuixTheme.textStyles.footnote1,
-                            textAlign = TextAlign.End,
-                        )
+                        SelectionContainer(modifier = Modifier.weight(2f)) {
+                            Text(
+                                text = value,
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MiuixTheme.textStyles.footnote1,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                     }
                 }
             }

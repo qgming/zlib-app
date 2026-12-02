@@ -111,6 +111,7 @@ order=popular       # 可选
 - `categories` 可能是字符串、数组、对象数组；取 `name/title/path`，扁平化为逗号分隔。
 - `identifier` 可能包含多个 ISBN、多个版本、或 Amazon ASIN；逐个校验，不要整串当 ISBN。
 - ADR-121：`interestScore`（兴趣评分）与 `qualityScore`（下载质量）独立映射，接受可解析的非负有限数字；缺失／无效项不从另一项回退。搜索和详情合并显示双评分；旧单评分快照仅供本机元信息和分享图兼容。`language` 保留服务端原始值，搜索显示名称在本地按当前应用中文／英文转换，未知名称原样回退，不改写筛选提交值。
+- ADR-130（2026-12-02 `zlib.bz` 实测）：完整图书对象（含 `active`、`deleted` 或 `dl` 字段）中，无版权／不可下载图书（如 `25614638:b55cb3` 及同书全部 17 个版本）通常仍返回 `active: 1`、`deleted: 0`、格式与大小，但**省略 `dl` 字段**（正常可下载图书返回非空 `dl`，多为 `"/dl/..."`，偶见 `"exactEnd"` 等非空值），且 `/formats` 返回空数组。`deleted != 0`、`active == 0` 或完整对象缺少非空 `dl` 时标记 `downloadable = false`；热门／推荐／相似图书等摘要接口不返回可用性字段，保持默认 `true`。
 
 ### 2.3 详情
 
@@ -165,7 +166,7 @@ GET /eapi/book/{id}/{hash}/file
   ```json
   {"success":1,"file":{"downloadLink":"https://cdn.../book.epub?token=...","description":"","author":"","extension":"epub","allowDownload":true}}
   ```
-  客户端必须先解析 `file.downloadLink`，再对 CDN 地址发 GET；`allowDownload=false` 或无链接视为失败。不要记录/持久化带签名的完整 URL。
+  客户端必须先解析 `file.downloadLink`，再对 CDN 地址发 GET；`allowDownload=false` 或无链接视为失败（ADR-130：同时检查 `file.disallowDownloadMessage` 以区分每日额度耗尽与版权／不可下载限制）。不要记录/持久化带签名的完整 URL。
 - `/file` 的 JSON 识别以有界正文为准，不依赖 `Content-Type`（兼容误标 `text/html`、`application/octet-stream` 或缺失响应头）；最多探测 64 KiB 协议正文，不消耗直接返回的文件流。有效错误 envelope 仍先映射配额／会话错误，非成功 HTTP 状态不使用其中的链接；续传的 206 片段不按 JSON 协议解析。此兼容行为由 MockWebServer 回归验证，不代表已采集本次用户登录态的错误响应。
 - 文件名优先 `Content-Disposition: filename=...`，其次 URL 末段；清洗 `../`、控制字符、Windows 非法字符。
 - 只有确认是同一资源且有强验证器时才发送 `Range: bytes=<written>-` 和 `If-Range`；206 还须验证匹配的验证器、范围及长度，200 从零写入。没有可信验证器的旧片段不能拼接（ADR-103）。

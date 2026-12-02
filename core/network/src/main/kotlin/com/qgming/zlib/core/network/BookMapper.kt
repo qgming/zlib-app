@@ -51,6 +51,15 @@ internal object BookMapper {
 
         val interestScore = obj.doubleOrNull("interestScore")?.takeIf { it.isFinite() && it >= 0 }
         val qualityScore = obj.doubleOrNull("qualityScore")?.takeIf { it.isFinite() && it >= 0 }
+        val hasAvailabilityMetadata = obj.containsKey("active") || obj.containsKey("deleted") || obj.containsKey("dl")
+        val isDeleted = obj.intOrNull("deleted")?.let { it != 0 } == true
+        val isInactive = obj.intOrNull("active")?.let { it == 0 } == true
+        val hasDownloadPath = !obj.stringOrNull("dl").isNullOrBlank()
+        val downloadable = when {
+            isDeleted || isInactive -> false
+            hasAvailabilityMetadata -> hasDownloadPath
+            else -> true
+        }
         return Book(
             id = id,
             hash = hash,
@@ -73,6 +82,7 @@ internal object BookMapper {
             interestScore = interestScore,
             qualityScore = qualityScore,
             href = obj.stringOrNull("href").orEmpty(),
+            downloadable = downloadable,
         )
     }
 

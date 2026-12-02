@@ -559,4 +559,10 @@
     </plurals>
     <string name="text_local_file_not_found_may_have_been_deleted">"File not found. It may have been deleted."</string>
     <string name="text_search_result_number">"Search result %1$d"</string>
+    <string name="text_download_all">"Download all"</string>
+    <string name="text_started_all_downloads">"Started all downloads (%1$d)"</string>
+    <string name="text_book_unavailable_badge">"Unavailable"</string>
+    <string name="text_book_download_unavailable">"Unavailable due to copyright"</string>
+    <string name="text_book_unavailable_quote">"Beware of he who would deny you access to information, for in his heart he dreams himself your master"</string>
+    <string name="text_book_unavailable_quote_attribution">"— Pravin Lal"</string>
 </resources>

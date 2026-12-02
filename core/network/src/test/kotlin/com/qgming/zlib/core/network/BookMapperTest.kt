@@ -4,6 +4,7 @@ import com.qgming.zlib.core.common.AppError
 import com.qgming.zlib.core.common.AppResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -118,5 +119,74 @@ class BookMapperTest {
         assertEquals("1", imported.remixUserId)
         assertEquals("abc", imported.remixUserKey)
         assertTrue(imported.cookies.size >= 2)
+    }
+
+    @Test
+    fun `downloadable detects copyright-restricted full books while keeping summary lists downloadable`() {
+        val restricted = BookMapper.fromJson(buildJsonObject {
+            put("id", 25614638)
+            put("hash", "b55cb3")
+            put("title", "北京的人力车夫:1920年代的市民与政治")
+            put("extension", "epub")
+            put("filesize", 1471204)
+            put("active", 1)
+            put("deleted", 0)
+        })!!
+        assertFalse(restricted.downloadable)
+
+        val normal = BookMapper.fromJson(buildJsonObject {
+            put("id", 123)
+            put("hash", "abc123")
+            put("title", "Normal Book")
+            put("active", 1)
+            put("deleted", 0)
+            put("dl", "/dl/r9ZKWNWxd8")
+        })!!
+        assertTrue(normal.downloadable)
+
+        val exactEnd = BookMapper.fromJson(buildJsonObject {
+            put("id", 41521984)
+            put("hash", "fe0670")
+            put("title", "Exact End Marker")
+            put("active", 1)
+            put("deleted", 0)
+            put("dl", "exactEnd")
+        })!!
+        assertTrue(exactEnd.downloadable)
+
+        val blankDl = BookMapper.fromJson(buildJsonObject {
+            put("id", 124)
+            put("hash", "abc124")
+            put("active", 1)
+            put("deleted", 0)
+            put("dl", "   ")
+        })!!
+        assertFalse(blankDl.downloadable)
+
+        val deleted = BookMapper.fromJson(buildJsonObject {
+            put("id", 125)
+            put("hash", "abc125")
+            put("active", 1)
+            put("deleted", 1)
+            put("dl", "/dl/stillHere")
+        })!!
+        assertFalse(deleted.downloadable)
+
+        val inactive = BookMapper.fromJson(buildJsonObject {
+            put("id", 126)
+            put("hash", "abc126")
+            put("active", 0)
+            put("deleted", 0)
+            put("dl", "/dl/stillHere")
+        })!!
+        assertFalse(inactive.downloadable)
+
+        val summary = BookMapper.fromJson(buildJsonObject {
+            put("id", 127)
+            put("hash", "abc127")
+            put("title", "Popular Summary Entry")
+            put("author", "Author")
+        })!!
+        assertTrue(summary.downloadable)
     }
 }

@@ -21,4 +21,15 @@ class DownloadErrorsTest {
         assertEquals(403, assertIs<AppError.Server>(downloadHttpError(403, eapi = false, body = expired)).code)
         assertEquals(403, assertIs<AppError.Server>(downloadHttpError(403, eapi = false, body = quota)).code)
     }
+
+    @Test
+    fun `disallowed file envelopes distinguish copyright unavailability from daily quota`() {
+        val copyright = """{"success":1,"file":{"allowDownload":false,"disallowDownloadMessage":"<p>Unavailable due to copyright complaint</p>"}}"""
+        val emptyReason = """{"success":1,"file":{"downloadLink":"","allowDownload":false}}"""
+        val quota = """{"success":1,"file":{"allowDownload":false,"disallowDownloadMessage":"Daily limit reached"}}"""
+
+        assertIs<AppError.Unsupported>(downloadHttpError(200, eapi = true, body = copyright))
+        assertIs<AppError.Unsupported>(downloadHttpError(200, eapi = true, body = emptyReason))
+        assertIs<AppError.Quota>(downloadHttpError(200, eapi = true, body = quota))
+    }
 }

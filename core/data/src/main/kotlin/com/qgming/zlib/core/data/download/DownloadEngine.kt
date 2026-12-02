@@ -423,6 +423,7 @@ class DownloadEngine @Inject constructor(
         is AppError.DomainBlocked, AppError.NoDomain -> DownloadCodes.DOMAIN
         is AppError.Network -> DownloadCodes.NETWORK
         is AppError.Storage -> storageCode(error.cause)
+        is AppError.Unsupported -> DownloadCodes.UNAVAILABLE
         is AppError.Server -> if (error.code in 200..299) fallback else DownloadCodes.http(error.code)
         else -> fallback
     }

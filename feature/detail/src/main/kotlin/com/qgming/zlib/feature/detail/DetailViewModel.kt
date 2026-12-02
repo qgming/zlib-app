@@ -159,6 +159,7 @@ class DetailViewModel internal constructor(
     fun showFormats() {
         if (resetSession()) return
         val book = _state.value.book ?: return
+        if (!book.downloadable) return
         if (_state.value.enqueuing || _state.value.existing != null || _state.value.formats?.loading == true) return
         val current = book.currentFormat()
         formatRequest?.cancel()
@@ -189,6 +190,7 @@ class DetailViewModel internal constructor(
         if (resetSession()) return
         val state = _state.value
         val book = state.book ?: return
+        if (!book.downloadable) return
         val menu = state.formats ?: return
         if (menu.loading || state.enqueuing || state.existing != null) return
         val format = menu.options.firstOrNull { it.ref == ref } ?: return
@@ -203,6 +205,7 @@ class DetailViewModel internal constructor(
         if (resetSession()) return
         val state = _state.value
         val book = state.book ?: return
+        if (!book.downloadable) return
         if (state.enqueuing || state.existing != null || state.formats != null) return
         enqueueFile(book.copy(localUri = null, downloadedAt = null, historyDate = null))
     }

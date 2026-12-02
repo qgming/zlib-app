@@ -39,6 +39,7 @@ import com.qgming.zlib.core.designsystem.ZlibDownloadHistoryButton
 import com.qgming.zlib.core.designsystem.ZlibLoading
 import com.qgming.zlib.core.designsystem.ZlibLoadingStatus
 import com.qgming.zlib.core.designsystem.ZlibPage
+import com.qgming.zlib.core.designsystem.ZlibSectionActionButton
 import com.qgming.zlib.core.designsystem.ZlibSectionTitle
 import com.qgming.zlib.core.designsystem.ZlibStateCard
 import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
@@ -103,7 +104,13 @@ fun DownloadsScreen(
                 }
             }
             if (tasks.isNotEmpty()) {
-                item(key = "download-tasks") { ZlibSectionTitle(stringResource(TextR.string.text_download_tasks)) }
+                val hasRestartable = tasks.any { it.isRestartable() }
+                item(key = "download-tasks") {
+                    DownloadTasksHeader(
+                        showDownloadAll = hasRestartable,
+                        onDownloadAll = viewModel::downloadAll,
+                    )
+                }
                 items(tasks, key = { it.id }) { item -> DownloadRow(item, viewModel, onShowFailure = { failureId = item.id }) }
             }
             if (records.isNotEmpty()) {
@@ -120,12 +127,36 @@ fun DownloadsScreen(
                         "domain" -> ZlibMenuAction(stringResource(TextR.string.text_switch_domain)) { failureId = null; onOpenDomains() }
                         "storage", "storage_permission" -> ZlibMenuAction(stringResource(TextR.string.text_choose_download_folder_again)) { failureId = null; directoryPicker.launch(null) }
                     }
-                    if (item.error != "quota") ZlibMenuAction(stringResource(TextR.string.text_retry_download)) { failureId = null; viewModel.retry(item.id) }
+                    if (item.error != "unavailable") ZlibMenuAction(stringResource(TextR.string.text_retry_download)) { failureId = null; viewModel.retry(item.id) }
                 }
             }
         }
     }
 }
+
+@Composable
+internal fun DownloadTasksHeader(
+    showDownloadAll: Boolean,
+    onDownloadAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ZlibSectionTitle(stringResource(TextR.string.text_download_tasks))
+        if (showDownloadAll) {
+            ZlibSectionActionButton(
+                text = stringResource(TextR.string.text_download_all),
+                onClick = onDownloadAll,
+            )
+        }
+    }
+}
+
+internal fun DownloadItem.isRestartable(): Boolean =
+    (state == DownloadState.PAUSED || state == DownloadState.FAILED || state == DownloadState.CANCELLED) &&
+        error != "unavailable"
 
 @Composable
 private fun DownloadRow(
@@ -211,7 +242,7 @@ internal fun DownloadTaskCard(
                 val primary = when (item.state) {
                     DownloadState.QUEUED, DownloadState.RESOLVING, DownloadState.DOWNLOADING -> ZlibDownloadAction.Pause
                     DownloadState.PAUSED -> ZlibDownloadAction.Resume
-                    DownloadState.FAILED -> if (item.error == "quota") null else ZlibDownloadAction.Retry
+                    DownloadState.FAILED -> if (item.error == "unavailable") null else ZlibDownloadAction.Retry
                     DownloadState.CANCELLED -> ZlibDownloadAction.Retry
                     DownloadState.COMPLETED -> null
                 }
@@ -241,6 +272,7 @@ private fun String.errorLabel(): String = when (this) {
     "storage_permission" -> appText(TextR.string.text_download_folder_permission_expired_grant_access_again)
     "range" -> appText(TextR.string.text_invalid_resume_range_the_task_is_retained_please_retry)
     "invalid" -> appText(TextR.string.text_file_verification_failed_please_retry)
+    "unavailable" -> appText(TextR.string.text_book_download_unavailable)
     "incomplete" -> appText(TextR.string.text_download_incomplete_progress_is_saved_retry_to_resume_2)
     "http_416" -> appText(TextR.string.text_resume_position_expired_retry_the_download)
     "http_404" -> appText(TextR.string.text_file_not_found)

@@ -9,6 +9,8 @@ Git 标签为 `v<appVersionName>`，例如 `v1.0.0`。同一版本的所有架�
 
 当前正式版为 `1.5.3`（`versionCode=11`），于 2026-11-29 23:12:22（北京时间，UTC 为 15:12:22）发布为 `v1.5.3` 并设为 Latest，标签指向构建源码提交 `454cdd38af51a52860a136e664590969b3f82460`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.3.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
 
+待发布版本为 `1.5.4`（`versionCode=12`）：按 ADR-131 在版权受限图书详情增加中英文引用卡片，并汇总 ADR-130 的搜索序号、不可下载识别、下载管理批量恢复／额度重试与详情文字复制。沿用包名和原签名；更新正文为 `docs/releases/v1.5.4.md`。本地完整构建与验证已完成：86 个套件、584 项单测全部通过，15 份 lint 报告无 error；唯一正式通用包为 5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，原签名、四 ABI、16 KB ZIP 对齐及校验和核对通过。用户已明确要求提交全部修改并发布最新版 Release；提交、标签与公开资产核验在发布完成后补充。
+
 上一正式版为 `1.5.2`（`versionCode=10`），于 2026-11-28 14:10:39（北京时间，UTC 为 06:10:39）发布为 `v1.5.2` 并当时设为 Latest，标签指向构建源码提交 `c636ff8e8eae5dbe4695da11783ae8bae4382eb5`。用户明确授权全部 Git 提交及发布最新版 Release；更新正文为 `docs/releases/v1.5.2.md`，线上正文与文件完全一致，三个公开附件已匿名下载并逐字节核验。
 
 此前正式版为 `1.5.1`（`versionCode=9`），于 2026-11-27 13:43:43（北京时间，UTC 为 05:43:43）发布为 `v1.5.1` 并在当时设为 Latest，标签指向构建源码提交 `89ffb9a455935be37867cf0a59dbf8348c5913bc`。用户明确授权设置版本、编写日志、提交当前全部改动及正式发布；更新正文为 `docs/releases/v1.5.1.md`，线上正文与文件完全一致。草稿资产与发布后的公开下载均已核验，不替换此前版本资产。
@@ -206,4 +208,12 @@ ADR-105/106 的本地构建仅生成 `app/build/release/zhishi-1.4.0-universal.a
 - 已按持续授权覆盖安装至 `4993375f`（`M332BF`，API 37），ADB 返回 `Success`；更新时间 `2026-11-29 22:46:45`，首次安装时间仍为 `2026-11-21 23:42:05`，保留应用数据。设备端 APK 摘要与本地一致，`POST_PROMOTED_NOTIFICATIONS` 显示已授予。没有自动操作真实账号或发起图书下载，实际实时通知提升及交互仍待用户验收。
 - 四笔功能／发布提交已推送 `origin/main`，构建源码提交为 `454cdd38af51a52860a136e664590969b3f82460`，`v1.5.3` 标签指向该提交。2026-11-29 15:12:22 UTC（北京时间 23:12:22）正式发布 `https://github.com/qgming/zlib-app/releases/tag/v1.5.3`，非草稿、非预发布并设为 Latest。
 - 三个附件为 `zhishi-1.5.3-universal.apk`（5,721,918 字节）、`SHA256SUMS.txt`（93 字节）及 `v1.5.3.md`（1,163 字节）。草稿阶段核对名称、大小、GitHub SHA-256 及完整正文；发布后三个公开附件均以无凭据请求下载为 HTTP 200，逐字节与本地一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.3`；无凭据 latest API 返回 HTTP 403、明确为 API rate limit exceeded 且剩余额度 0，不记为应用更新检查成功。公开下载报告保存于忽略的 `build/release-1.5.3-publication/`。
+
+## 1.5.4 构建与发布记录（2026-12-02）
+
+- 按用户要求设置 `1.5.4`／`versionCode=12`，以已发布 1.5.3 为基线编写 `docs/releases/v1.5.4.md`，汇总 ADR-130 的搜索右上角序号、不可下载识别、下载管理批量恢复／额度重试、详情文字复制，以及 ADR-131 的版权受限图书引用卡片。包名和原签名保持不变，不新增 EAPI/PAPI 请求。
+- 执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（5 分 59 秒）。13 个模块、86 个套件共 584 项单测全部通过，失败／错误／跳过均为 0；15 份 lint 报告无 error。17 条 warning 均为非阻断项：11 条 `NewerVersionAvailable`（工具链与 Miuix 按 AGENTS.md 锁定，不擅自升级）、4 条既有 `UnusedResources`、1 条 `EmptySuperCall` 与 1 条 `ModifierParameter`。
+- 唯一正式通用包为 `app/build/release/zhishi-1.5.4-universal.apk`，5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，与 `SHA256SUMS.txt` 一致。`apksigner` 验证成功，原证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`（`CN=qgming, C=CN`）；包名 `com.qgming.zlib`、`1.5.4`／`versionCode=12`、minSdk 33、targetSdk 37，ZIP 含 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四种 ABI，共 8 个原生库，16 KB ZIP 对齐通过。
+- 中英文引用卡片由 Robolectric／Compose 渲染核对，截图位于 `feature/detail/build/reports/detail-ui/unavailable-quote-chinese.png` 与 `unavailable-quote-english.png`；中文使用用户最终确认的译文及「— 普拉文·拉尔」，英文保留用户原文及「— Pravin Lal」。
+- 本轮未连接或操作真机，未新增真实账号、下载或额度消耗；实际设备上的视觉、触摸与业务链路仍由用户验收。
 

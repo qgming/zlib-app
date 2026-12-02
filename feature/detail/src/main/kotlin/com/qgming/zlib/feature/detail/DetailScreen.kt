@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
@@ -59,6 +60,7 @@ import com.qgming.zlib.core.designsystem.ZlibBookDescriptionCard
 import com.qgming.zlib.core.designsystem.ZlibBookFavoriteButton
 import com.qgming.zlib.core.designsystem.ZlibBookMetadataChips
 import com.qgming.zlib.core.designsystem.ZlibBookDownloadButton
+import com.qgming.zlib.core.designsystem.ZlibBookUnavailableQuoteCard
 import com.qgming.zlib.core.designsystem.ZlibCover
 import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibLoading
@@ -73,6 +75,7 @@ import com.qgming.zlib.core.designsystem.ZlibBookTile
 import com.qgming.zlib.core.designsystem.ZlibBookOpenRequest
 import com.qgming.zlib.core.designsystem.ZlibSectionTitle
 import com.qgming.zlib.core.designsystem.ZlibShareButton
+import com.qgming.zlib.core.designsystem.ZlibUnavailableDownloadButton
 import com.qgming.zlib.core.designsystem.formatBookFileSize
 import com.qgming.zlib.core.designsystem.fullWidthItem
 import com.qgming.zlib.core.designsystem.hasPublicationInfo
@@ -190,6 +193,7 @@ fun DetailScreen(
                 } else {
                     fullWidthItem("detail-actions") {
                         BookActions(
+                            downloadable = book.downloadable,
                             downloading = state.enqueuing || state.formats != null || state.existing != null,
                             onVersions = viewModel::showFormats,
                             onDownload = viewModel::downloadCurrent,
@@ -198,6 +202,11 @@ fun DetailScreen(
                     }
                 }
                 if (state.book != null) {
+                    if (!book.downloadable) {
+                        fullWidthItem("detail-unavailable-quote") {
+                            ZlibBookUnavailableQuoteCard()
+                        }
+                    }
                     if (book.description.isNotBlank()) {
                         fullWidthItem("detail-description") {
                             val description = remember(book.description) { AnnotatedString.fromHtml(BookDescription.html(book.description)) }
@@ -295,23 +304,29 @@ private fun BookHeader(book: Book, onSearch: (String) -> Unit) {
             title = book.title,
             authors = book.authors,
         )
-        Text(
-            text = book.title,
-            modifier = Modifier.padding(top = 10.dp).widthIn(max = 520.dp),
-            style = MiuixTheme.textStyles.title3,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        if (book.subtitle.isNotBlank()) {
+        SelectionContainer {
             Text(
-                text = book.subtitle,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                text = book.title,
+                modifier = Modifier.padding(top = 10.dp).widthIn(max = 520.dp),
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
         }
+        if (book.subtitle.isNotBlank()) {
+            SelectionContainer {
+                Text(
+                    text = book.subtitle,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         if (book.authors.isNotBlank()) {
-            ContributorText(book.authors, onSearch)
+            SelectionContainer {
+                ContributorText(book.authors, onSearch)
+            }
         }
         ZlibBookMetadataChips(book)
     }
@@ -342,7 +357,8 @@ private fun ContributorText(authors: String, onSearch: (String) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BookActions(
+internal fun BookActions(
+    downloadable: Boolean,
     downloading: Boolean,
     onVersions: () -> Unit,
     onDownload: () -> Unit,
@@ -358,12 +374,18 @@ private fun BookActions(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ZlibBookDownloadButton(
-                onVersions = onVersions,
-                onDownload = onDownload,
-                enabled = !downloading,
-                modifier = Modifier.widthIn(min = 160.dp).weight(1f),
-            )
+            if (downloadable) {
+                ZlibBookDownloadButton(
+                    onVersions = onVersions,
+                    onDownload = onDownload,
+                    enabled = !downloading,
+                    modifier = Modifier.widthIn(min = 160.dp).weight(1f),
+                )
+            } else {
+                ZlibUnavailableDownloadButton(
+                    modifier = Modifier.widthIn(min = 160.dp).weight(1f),
+                )
+            }
             if (onPreview != null) {
                 Button(onClick = onPreview, modifier = Modifier.widthIn(min = 160.dp).weight(1f)) {
                     Text(stringResource(TextR.string.text_book_preview))

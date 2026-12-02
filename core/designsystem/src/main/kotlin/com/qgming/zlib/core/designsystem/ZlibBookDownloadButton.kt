@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.qgming.zlib.core.common.R as TextR
 import top.yukonga.miuix.kmp.basic.Button
@@ -67,5 +69,27 @@ fun ZlibBookDownloadButton(
             insideMargin = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) { Text(stringResource(TextR.string.text_download_book)) }
+    }
+}
+
+/** Non-interactive button shown when EAPI marks a book unavailable for download (e.g. copyright). */
+@Composable
+fun ZlibUnavailableDownloadButton(modifier: Modifier = Modifier) {
+    val label = stringResource(TextR.string.text_book_download_unavailable)
+    Button(
+        onClick = {},
+        enabled = false,
+        modifier = modifier.semantics { contentDescription = label },
+        minWidth = 0.dp,
+        minHeight = 52.dp,
+        cornerRadius = 16.dp,
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = label,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -17,6 +17,12 @@ interface DownloadDao {
     @Query("SELECT * FROM download_queue WHERE state IN ('QUEUED','RESOLVING','DOWNLOADING') ORDER BY createdAt ASC LIMIT 1")
     suspend fun nextActive(): DownloadEntity?
 
+    @Query(
+        "SELECT * FROM download_queue WHERE state IN ('PAUSED','FAILED','CANCELLED') " +
+            "AND (error IS NULL OR error != 'unavailable') ORDER BY createdAt ASC",
+    )
+    suspend fun allRestartable(): List<DownloadEntity>
+
     @Query("SELECT * FROM download_queue WHERE id = :id")
     suspend fun byId(id: String): DownloadEntity?
 

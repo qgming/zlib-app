@@ -542,3 +542,17 @@ Robolectric 的 Android 16 镜像中 `hasPromotableCharacteristics()` 仍要求 
 真机在构建期间重新连接，沿用安装授权以 `adb -s 4993375f install -r` 成功覆盖安装至 `M332BF`（API 37）。系统复核版本为 `1.5.3`／`versionCode=11`，更新时间 `2026-11-29 22:46:45`，首次安装时间保持 `2026-11-21 23:42:05`，应用数据保留；设备端 `base.apk` 的 SHA-256 与本地包一致，实时通知权限 `POST_PROMOTED_NOTIFICATIONS` 显示 `granted=true`。安装与权限核对不等同于实际图书下载的实时通知提升验收；没有自动启动真实下载或消耗额度。
 
 用户随后明确要求全部 Git 提交并发布新版。搜索、速度、Toast／实时通知和版本日志共四笔提交已推送 `origin/main`，构建源码提交 `454cdd38af51a52860a136e664590969b3f82460`，`v1.5.3` 标签指向该提交。2026-11-29 15:12:22 UTC（北京时间 23:12:22）正式发布 `https://github.com/qgming/zlib-app/releases/tag/v1.5.3`，非草稿、非预发布并设为 Latest。草稿阶段核对完整正文、名称、大小与 GitHub SHA-256；发布后无凭据重新下载 APK、`SHA256SUMS.txt` 和 `v1.5.3.md`，三者均为 HTTP 200 且与本地逐字节一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.3`；无凭据 latest API 返回 HTTP 403、明确为 API rate limit exceeded 且剩余额度 0，不记为应用更新检查成功。没有为发布新增真实账号或下载操作，实际实时通知提升、应用内 1.5.2 到 1.5.3 的下载／安装链路及其它 ABI 真机仍待专项验收。
+
+## 36. 1.5.4 不可下载图书、搜索序号与发布验证（2026-12-02）
+
+按 ADR-130，搜索结果把连续序号改为书名行右上角的 `#1`、`#2`…，使用主题主色、13sp／18sp、半粗字重与等宽数字；不可下载的完整图书在搜索元信息行首位显示「不可下载」胶囊。详情页以 `downloadable=false` 识别版权受限图书，替换为不可用下载按钮，并拦截直接下载与 `/formats` 请求；`/file` 返回 `allowDownload=false` 时区分额度耗尽与版权限制。下载管理新增「全部下载」，按 `createdAt` 顺序重启暂停、失败、取消任务，跳过已确认不可下载项，并对 `range`／`invalid` 清理续传位点与 `.part`；额度失败任务也允许单条重试。详情书名、副标题、作者／贡献者、出版社、语言、版次、页数、ISBN 与分类支持长按复制，作者和出版社保留搜索点击。
+
+按 ADR-131，仅在完整详情确认 `downloadable=false` 时，于下载／预览操作与简介之间显示设计系统引用卡片，复用详情网格 18dp 间距；可下载图书与未加载完成的详情不显示。中英文正文和署名均来自 `core:common` 资源，不触网、不持久化、不复制、不点击、不增加遥测。`BookUnavailableQuoteCardTest` 使用 Robolectric／Compose 分别渲染中文和英文，核对正文、署名及截图：`feature/detail/build/reports/detail-ui/unavailable-quote-chinese.png` 与 `unavailable-quote-english.png`。中文最终为「警惕那些阻止你接触信息的人，因为他内心深处想成为你的主人」／「— 普拉文·拉尔」；英文保留用户原文「Beware of he who would deny you access to information, for in his heart he dreams himself your master」／「— Pravin Lal」。
+
+新增及扩展回归覆盖完整图书的 `dl`／`active`／`deleted` 可用性映射、摘要列表默认可下载、详情下载与格式请求拦截、版权与额度错误分流、可重启任务排序及不可下载跳过、服务启动失败传播、批量下载入口显隐、额度失败单条重试、引用卡片中英文渲染，以及搜索序号右侧定位和不可下载搜索胶囊。测试使用合成 EAPI 响应、本地占位封面与关闭运行时玻璃的 Robolectric 环境，不访问真实账号、签名下载链接或网络业务接口。
+
+执行 `test lint :app:prepareReleaseAssets --offline --max-workers=1 --console=plain` 成功（5 分 59 秒）。13 个模块、86 个套件共 584 项单测全部通过，失败／错误／跳过均为 0；15 份 lint 报告无 error，17 条 warning 为 11 条 `NewerVersionAvailable`、4 条既有 `UnusedResources`、1 条 `EmptySuperCall` 与 1 条 `ModifierParameter`。工具链与 Miuix 版本按 AGENTS.md 保持锁定，没有为消除提醒擅自升级。
+
+唯一正式通用包 `app/build/release/zhishi-1.5.4-universal.apk` 为 5,741,282 字节，SHA-256 `bb10bcc278ccbe6ca762e92bc2c64b71886f09fc6cf43604899a3bea2d0a45cf`，与 `SHA256SUMS.txt` 一致。`apksigner` 验证成功，原证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`（`CN=qgming, C=CN`）；`aapt dump badging` 核对包名 `com.qgming.zlib`、`1.5.4`／`versionCode=12`、minSdk 33、targetSdk 37。ZIP 内 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四种 ABI 共 8 个原生库，`zipalign -c -P 16 -v 4` 通过。未生成调试包或独立架构 APK，也未上传构建产物到源码提交。
+
+用户于 2026-12-02 明确要求提交全部修改并发布最新版；本轮未连接或操作设备，未安装应用、未使用真实账号、未发起图书下载或消耗额度。引用卡片截图与静态验证不能代替真机玻璃材质、触摸体验和真实下载链路的用户验收。

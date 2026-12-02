@@ -13,6 +13,7 @@ internal object DownloadCodes {
     const val RANGE = "range"
     const val INCOMPLETE = "incomplete"
     const val INVALID = "invalid"
+    const val UNAVAILABLE = "unavailable"
     const val FOREGROUND_UNAVAILABLE = "foreground_unavailable"
     const val FOREGROUND_TIMEOUT = "foreground_timeout"
     const val UNKNOWN = "unknown"

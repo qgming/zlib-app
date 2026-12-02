@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "zh-rCN-w400dp-h800dp")
@@ -90,6 +91,39 @@ class DownloadTaskCardTest {
         compose.runOnIdle { item = item.copy(bytesPerSecond = 1536 * 1024) }
         assertCompleteStatus("Downloading · 1.5 MB/s")
         saveScreenshot("download-speed-english")
+    }
+
+    @Test
+    fun `quota failure allows retry while unavailable failure stays non retryable`() {
+        item = item.copy(state = DownloadState.FAILED, error = "quota")
+        assertTrue(item.isRestartable())
+        showCard(dark = false, fontScale = 1f)
+        compose.onNodeWithContentDescription("重试下载").assertIsDisplayed().performClick()
+        assertEquals(listOf(ZlibDownloadAction.Retry), actions)
+
+        compose.runOnIdle { item = item.copy(state = DownloadState.FAILED, error = "unavailable") }
+        assertFalse(item.isRestartable())
+        compose.onNodeWithText("失败 · 版权受限，暂不可下载").assertIsDisplayed()
+        compose.onNodeWithContentDescription("重试下载").assertDoesNotExist()
+    }
+
+    @Test
+    fun `download tasks header shows download all only when restartable tasks exist`() {
+        var showAll by mutableStateOf(false)
+        var clicked = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                ZlibTheme(mode = ThemeMode.LIGHT) {
+                    Column(Modifier.width(320.dp).background(MiuixTheme.colorScheme.background).padding(12.dp)) {
+                        DownloadTasksHeader(showDownloadAll = showAll, onDownloadAll = { clicked++ })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("全部下载").assertDoesNotExist()
+        compose.runOnIdle { showAll = true }
+        compose.onNodeWithText("全部下载").assertIsDisplayed().performClick()
+        assertEquals(1, clicked)
     }
 
     private fun showCard(dark: Boolean, fontScale: Float) {

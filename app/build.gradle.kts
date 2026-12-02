@@ -17,8 +17,8 @@ val keystoreProperties = Properties().apply {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
-val appVersionName = "1.5.3"
-val appVersionCode = 11
+val appVersionName = "1.5.4"
+val appVersionCode = 12
 
 android {
     namespace = "com.qgming.zlib"

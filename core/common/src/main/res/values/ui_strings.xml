@@ -554,4 +554,10 @@
     </plurals>
     <string name="text_local_file_not_found_may_have_been_deleted">"文件没有找到，可能已被删除"</string>
     <string name="text_search_result_number">"搜索结果第 %1$d 项"</string>
+    <string name="text_download_all">"全部下载"</string>
+    <string name="text_started_all_downloads">"已开始全部下载（%1$d）"</string>
+    <string name="text_book_unavailable_badge">"不可下载"</string>
+    <string name="text_book_download_unavailable">"版权受限，暂不可下载"</string>
+    <string name="text_book_unavailable_quote">"警惕那些阻止你接触信息的人，因为他内心深处想成为你的主人"</string>
+    <string name="text_book_unavailable_quote_attribution">"— 普拉文·拉尔"</string>
 </resources>

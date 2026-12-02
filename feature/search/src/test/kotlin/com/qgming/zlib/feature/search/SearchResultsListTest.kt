@@ -111,11 +111,14 @@ class SearchResultsListTest {
         }
         compose.waitForIdle()
         saveScreenshot("numbered-search-light")
-        val singleDigitWidth = numberBounds(1).width
+        val firstBounds = numberBounds(1)
+        assertTrue(firstBounds.width > 0f && firstBounds.left > 76f)
         seek(9, 0)
-        assertEquals(singleDigitWidth, numberBounds(10).width)
+        val tenthBounds = numberBounds(10)
+        assertEquals(firstBounds.right, tenthBounds.right, absoluteTolerance = 1f)
         seek(100, 0)
-        assertEquals(singleDigitWidth, numberBounds(101).width)
+        val hundredFirstBounds = numberBounds(101)
+        assertEquals(firstBounds.right, hundredFirstBounds.right, absoluteTolerance = 1f)
         saveScreenshot("numbered-search-light-large-101")
         compose.runOnIdle {
             assertEquals(151, scroll.layoutInfo.totalItemsCount)
@@ -123,11 +126,38 @@ class SearchResultsListTest {
             dark = true
         }
         compose.waitForIdle()
-        assertEquals(singleDigitWidth, numberBounds(101).width)
+        assertEquals(firstBounds.right, numberBounds(101).right, absoluteTolerance = 1f)
         saveScreenshot("numbered-search-dark-large-101")
         seek(0, 0)
-        assertEquals(singleDigitWidth, numberBounds(1).width)
+        assertEquals(firstBounds.right, numberBounds(1).right, absoluteTolerance = 1f)
         saveScreenshot("numbered-search-dark")
+    }
+
+    @Test
+    fun `unavailable books show the copyright restricted chip in search results`() {
+        state = SearchUiState(
+            searched = true,
+            page = 1,
+            totalPages = 1,
+            books = listOf(
+                Book(
+                    id = "25614638",
+                    hash = "b55cb3",
+                    title = "北京的人力车夫:1920年代的市民与政治",
+                    authors = "史明正",
+                    publisher = "江苏人民出版社",
+                    year = "2021",
+                    language = "chinese",
+                    extension = "epub",
+                    sizeBytes = 1_471_204,
+                    downloadable = false,
+                ),
+            ),
+        )
+        showList()
+        compose.onNodeWithContentDescription("版权受限，暂不可下载", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("搜索结果第 1 项", useUnmergedTree = true).assertIsDisplayed()
+        saveScreenshot("unavailable-search-light")
     }
 
     private fun numberBounds(ordinal: Int) = compose

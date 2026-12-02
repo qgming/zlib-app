@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,37 +54,38 @@ fun ZlibBookListItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Column(
-                modifier = Modifier.width(76.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ZlibCover(
-                    url = book.coverUrl,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .then(source?.modifier ?: Modifier),
-                    contentScale = ContentScale.Crop,
-                    title = book.title,
-                    authors = book.authors,
-                )
-                if (ordinal != null) {
-                    SearchResultNumber(ordinal, Modifier.fillMaxWidth())
-                }
-            }
+            ZlibCover(
+                url = book.coverUrl,
+                modifier = Modifier
+                    .width(76.dp)
+                    .aspectRatio(2f / 3f)
+                    .then(source?.modifier ?: Modifier),
+                contentScale = ContentScale.Crop,
+                title = book.title,
+                authors = book.authors,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = book.title,
-                    style = MiuixTheme.textStyles.body1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = book.title,
+                        modifier = Modifier.weight(1f),
+                        style = MiuixTheme.textStyles.body1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (ordinal != null) {
+                        SearchResultNumber(ordinal)
+                    }
+                }
                 val publisher = book.publisher.trim()
                 if (publisher.isNotEmpty()) {
                     Text(
@@ -125,14 +125,14 @@ private fun SearchResultNumber(ordinal: Int, modifier: Modifier = Modifier) {
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.SemiBold,
     )
     Text(
-        text = ordinal.toString(),
+        text = "#$ordinal",
         modifier = modifier.clearAndSetSemantics { contentDescription = label },
         style = numberStyle,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        textAlign = TextAlign.Center,
+        color = MiuixTheme.colorScheme.primary,
         maxLines = 1,
+        softWrap = false,
     )
 }
