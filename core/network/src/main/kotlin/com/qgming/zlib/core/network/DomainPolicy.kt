@@ -16,50 +16,88 @@ import okhttp3.HttpUrl
  */
 object DomainPolicy {
 
-    /** Built-in suffixes from AGENTS.md §3.2. */
+    /** Built-in suffixes from AGENTS.md §3.2 (ADR-138). */
     val BUILT_IN_SUFFIXES: List<String> = listOf(
         "1lib.sk",
         "article.sk",
         "articles.sk",
+        "bookabooki.fi",
+        "bookabooki.tw",
+        "czechbooks.sk",
+        "frenchbooks.sk",
+        "german-books.sk",
+        "italian-books.sk",
+        "japanese-books.sk",
+        "lexlib.fi",
+        "lexlib.tw",
+        "library-access.sk",
+        "librella.fi",
+        "librella.tw",
+        "portuguese-books.sk",
+        "spanish-books.sk",
+        "thai-books.sk",
+        "urdu-books.sk",
         "z-lib.by",
-        "z-lib.fm",
+        "z-lib.bz",
+        "z-lib.fo",
         "z-lib.gd",
         "z-lib.gl",
         "z-lib.sk",
         "z-library.ec",
         "z-library.gy",
+        "z-library.hn",
         "z-library.im",
         "z-library.qa",
         "z-library.sk",
         "z-library.website",
         "z101.by",
         "zlib.bz",
-        "zlib.re",
     )
 
     /**
      * Probed concurrently on first launch (AGENTS.md §3.2). The order is also the failover priority:
-     * hosts that answer the EAPI directly come first, DiamWall-protected hosts and the dead
-     * `z-lib.fm` certificate come last (ADR-065/066).
+     * dual-route (VPN + direct) EAPI hosts come first, followed by fast VPN-reachable official hosts,
+     * and DiamWall-protected hosts come last (ADR-065/066/138).
      */
     val DEFAULT_PROBE_HOSTS: List<String> = listOf(
+        // Tier 1: Dual-route (VPN + Direct) EAPI healthy
         "zlib.bz",
-        "zlib.re",
-        "z101.by",
+        "librella.tw",
+        "lexlib.tw",
+        "lexlib.fi",
+        "bookabooki.fi",
+        "librella.fi",
+        "bookabooki.tw",
+        // Tier 2: Fast VPN EAPI healthy
         "z-lib.by",
-        "z-lib.gd",
-        "z-lib.gl",
         "z-library.ec",
-        "z-library.gy",
-        "z-library.qa",
         "z-library.website",
-        "article.sk",
+        "japanese-books.sk",
+        "urdu-books.sk",
+        "z101.by",
+        "thai-books.sk",
+        "frenchbooks.sk",
+        "german-books.sk",
+        "spanish-books.sk",
+        "italian-books.sk",
+        "portuguese-books.sk",
+        "czechbooks.sk",
+        "z-lib.gl",
+        "z-library.gy",
+        // Tier 3: Secondary VPN EAPI healthy
         "articles.sk",
+        "article.sk",
+        "z-lib.gd",
+        "z-library.qa",
+        "z-lib.fo",
+        "z-library.hn",
+        "z-lib.bz",
+        "library-access.sk",
+        // Tier 4: Active DiamWall official (manual verification via ADR-108/110)
         "z-library.im",
         "z-lib.sk",
         "z-library.sk",
         "1lib.sk",
-        "z-lib.fm",
     )
 
     val COMMUNITY_MIRROR_HOSTS: List<String> = listOf(
@@ -78,7 +116,6 @@ object DomainPolicy {
         "xn--t8j0bxa8hymnb.jp",
         "553211.xyz",
         "loves.works",
-        "ireadhuang.sbs",
         "elaborate.quest",
         "elaborate.wtf",
         "9libmirror.tech",
@@ -88,7 +125,6 @@ object DomainPolicy {
         "booook.me",
         "95427279.xyz",
         "zkoo.site",
-        "adsblaze.com",
         "817523.xyz",
         "toffeeboba.com",
         "interflow.ch",

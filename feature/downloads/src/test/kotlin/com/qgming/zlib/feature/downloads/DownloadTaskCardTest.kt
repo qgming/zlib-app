@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.qgming.zlib.core.designsystem.ZlibDownloadAction
 import com.qgming.zlib.core.designsystem.ZlibTheme
 import com.qgming.zlib.core.model.DownloadItem
+import com.qgming.zlib.core.model.DownloadPhase
 import com.qgming.zlib.core.model.DownloadState
 import com.qgming.zlib.core.model.ThemeMode
 import java.io.File
@@ -124,6 +125,46 @@ class DownloadTaskCardTest {
         compose.runOnIdle { showAll = true }
         compose.onNodeWithText("全部下载").assertIsDisplayed().performClick()
         assertEquals(1, clicked)
+    }
+
+    @Test
+    fun `mirror switching and re-resolving phases render explicit status banners without overflow`() {
+        item = item.copy(
+            state = DownloadState.RESOLVING,
+            livePhase = DownloadPhase.SwitchingSlowMirror("zlib.bz"),
+        )
+        showCard(dark = false, fontScale = 1.5f)
+        assertCompleteStatus("当前线路下载较慢，正在切换更快的镜像…")
+        saveScreenshot("download-phase-switching-zh")
+
+        compose.runOnIdle {
+            item = item.copy(livePhase = DownloadPhase.ResolvingAfterSwitch("zlib.re", slowFallback = true))
+        }
+        assertCompleteStatus("已切换至 zlib.re，正在重新解析下载地址…")
+        saveScreenshot("download-phase-reresolving-zh")
+
+        compose.runOnIdle {
+            item = item.copy(
+                state = DownloadState.QUEUED,
+                livePhase = DownloadPhase.Retrying(attempt = 1, maxAttempts = 3, delaySeconds = 2),
+            )
+        }
+        assertCompleteStatus("网络波动，2 秒后自动重试（1/3）…")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w400dp-h800dp")
+    fun `English mirror switching and re-resolving phases stay readable`() {
+        item = item.copy(
+            state = DownloadState.RESOLVING,
+            livePhase = DownloadPhase.SwitchingSlowMirror("zlib.bz"),
+        )
+        showCard(dark = true, fontScale = 1f)
+        assertCompleteStatus("Slow download, switching to a faster mirror…")
+        compose.runOnIdle {
+            item = item.copy(livePhase = DownloadPhase.ResolvingAfterSwitch("zlib.re", slowFallback = true))
+        }
+        assertCompleteStatus("Switched to zlib.re, resolving download link…")
     }
 
     private fun showCard(dark: Boolean, fontScale: Float) {

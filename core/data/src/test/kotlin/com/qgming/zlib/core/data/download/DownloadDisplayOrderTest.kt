@@ -2,6 +2,7 @@ package com.qgming.zlib.core.data.download
 
 import com.qgming.zlib.core.database.DownloadEntity
 import com.qgming.zlib.core.database.DownloadStates
+import com.qgming.zlib.core.model.DownloadPhase
 import com.qgming.zlib.core.model.DownloadState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,6 +50,19 @@ class DownloadDisplayOrderTest {
         assertEquals(null, downloadDisplayItems(listOf(current)).single().bytesPerSecond)
         DownloadState.entries.filter { it != DownloadState.DOWNLOADING }.forEach { state ->
             assertEquals(null, downloadDisplayItems(listOf(current.copy(state = state.name)), speed).single().bytesPerSecond)
+        }
+    }
+
+    @Test
+    fun `live phase belongs only to the active matching task and clears on terminal or paused states`() {
+        val active = row("active", 1, 10, DownloadStates.RESOLVING)
+        val other = row("other", 2, 20, DownloadStates.RESOLVING)
+        val switching = TaskDownloadPhase("active", DownloadPhase.SwitchingSlowMirror("zlib.bz"))
+        val items = downloadDisplayItems(listOf(active, other), speed = null, phase = switching)
+        assertEquals(DownloadPhase.SwitchingSlowMirror("zlib.bz"), items[0].livePhase)
+        assertEquals(null, items[1].livePhase)
+        listOf(DownloadStates.PAUSED, DownloadStates.FAILED, DownloadStates.CANCELLED, DownloadStates.COMPLETED).forEach { state ->
+            assertEquals(null, downloadDisplayItems(listOf(active.copy(state = state)), phase = switching).single().livePhase)
         }
     }
 

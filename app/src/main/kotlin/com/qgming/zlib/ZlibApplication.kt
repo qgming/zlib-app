@@ -8,14 +8,19 @@ import com.qgming.zlib.BuildConfig
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.qgming.zlib.core.common.SafeLog
 import com.qgming.zlib.core.common.AppText
 import com.qgming.zlib.core.network.DomainPolicy
+import com.qgming.zlib.core.network.PreferIpv4Dns
 import dagger.hilt.android.HiltAndroidApp
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -27,12 +32,28 @@ class ZlibApplication : Application(), SingletonImageLoader.Factory {
     /** Anonymous transport for public image URLs: never sends credentials or follows unsafe redirects. */
     private val anonymousImageClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(PreferIpv4Dns())
+            .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
             .cookieJar(CookieJar.NO_COOKIES)
             .followRedirects(false)
             .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
+            .retryOnConnectionFailure(true)
             .callTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(SafeImageRedirectInterceptor)
+            .build()
+    }
+
+    /** Single shared image caches reused by both book covers and comment avatars to avoid dual DiskCache locks. */
+    private val sharedMemoryCache: MemoryCache by lazy {
+        MemoryCache.Builder()
+            .maxSizePercent(this, 0.25)
+            .build()
+    }
+
+    private val sharedDiskCache: DiskCache by lazy {
+        DiskCache.Builder()
+            .directory(cacheDir.resolve("image_cache"))
+            .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
             .build()
     }
 
@@ -40,6 +61,8 @@ class ZlibApplication : Application(), SingletonImageLoader.Factory {
     internal val commentAvatarLoader: ImageLoader by lazy {
         ImageLoader.Builder(this)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { anonymousImageClient })) }
+            .memoryCache { sharedMemoryCache }
+            .diskCache { sharedDiskCache }
             .crossfade(true)
             .build()
     }
@@ -69,8 +92,14 @@ class ZlibApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { anonymousImageClient }))
             }
+            .memoryCache { sharedMemoryCache }
+            .diskCache { sharedDiskCache }
             .crossfade(true)
             .build()
+
+    private companion object {
+        const val IMAGE_DISK_CACHE_BYTES = 150L * 1024 * 1024
+    }
 
     private object SafeImageRedirectInterceptor : Interceptor {
         private const val MAX_REDIRECTS = 3

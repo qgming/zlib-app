@@ -101,15 +101,40 @@ class DownloadPublicationTest {
         assertTrue(files.children().any { it.uri == "unrelated" })
     }
 
+    @Test
+    fun `verified rename skips redundant saf re-read when stat size matches`() = runTest {
+        val files = MemoryFiles().apply { reportSize = true }
+        files.add(part, DownloadFileNames.partName(pending.taskId), content, rename = true)
+        var durable = pending
+        val completed = DownloadPublication(files) { durable = it }.publish(pending, sourceVerified = true)
+
+        assertEquals(PublicationStep.Complete, completed.step)
+        assertEquals(PublicationStep.Complete, durable.step)
+        assertEquals(0, files.reads)
+    }
+
+    @Test
+    fun `copy fallback still verifies target bytes even when sourceVerified is true`() = runTest {
+        val files = MemoryFiles().apply { reportSize = true }
+        files.add(part, DownloadFileNames.partName(pending.taskId), content, rename = false)
+        val completed = DownloadPublication(files) {}.publish(pending, sourceVerified = true)
+
+        assertEquals(PublicationStep.Complete, completed.step)
+        assertTrue(files.reads >= 2, "Expected source read plus target SHA-256 verification read")
+    }
+
     private class MemoryFiles : DownloadPublicationFiles {
         private data class Document(val name: String, val bytes: ByteArray, val rename: Boolean)
 
         private val documents = mutableMapOf<String, Document>()
         var interruptWrite = false
+        var reportSize = false
         var beforeWrite: (String) -> Unit = {}
         var created = 0
             private set
         var writes = 0
+            private set
+        var reads = 0
             private set
 
         fun add(uri: String, name: String, value: String, rename: Boolean = true) {
@@ -126,7 +151,9 @@ class DownloadPublicationTest {
 
         override fun create(name: String): String = "created-${++created}".also { add(it, name, "") }
 
-        override fun read(uri: String) = data(uri).inputStream()
+        override fun read(uri: String) = data(uri).inputStream().also { reads++ }
+
+        override fun sizeOf(uri: String): Long? = if (reportSize) documents[uri]?.bytes?.size?.toLong() else null
 
         override fun write(uri: String): OutputStream {
             beforeWrite(uri)

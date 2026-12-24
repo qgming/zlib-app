@@ -558,3 +558,16 @@ Robolectric 的 Android 16 镜像中 `hasPromotableCharacteristics()` 仍要求 
 用户随后明确要求提交全部修改并发布最新版。构建源码提交 `899f9562998bda0de8c8f5a236e664e2e2b68d0f` 已推送 `origin/main`，`v1.5.4` 标签指向该提交；2026-12-02 15:59:27 UTC（北京时间 23:59:27）正式发布 `https://github.com/qgming/zlib-app/releases/tag/v1.5.4`，非草稿、非预发布并设为 Latest。三个附件为 APK（5,741,282 字节）、`SHA256SUMS.txt`（93 字节）与 `v1.5.4.md`（1,854 字节）；草稿及公开后均核对 SHA-256，公开附件匿名下载均为 HTTP 200 且与本地逐字节一致。已有 GitHub 登录状态读取 latest 确认为 `v1.5.4`；匿名 latest API 返回 HTTP 403、明确为 API rate limit exceeded 且剩余额度 0，不记为应用更新检查成功。
 
 本轮未连接或操作设备，未安装应用、未使用真实账号、未发起图书下载或消耗额度。引用卡片截图与静态验证不能代替真机玻璃材质、触摸体验和真实下载链路的用户验收。
+
+## 37. 1.5.5 Miuix 0.9.5-rc06、下载加速与双路镜像扩容验证（2026-12-24）
+
+按 ADR-132 至 ADR-138 完成四轮增量改造并升级至 `1.5.5`／`versionCode=13`：
+
+- **UI 与工具链（ADR-132/135/137）**：升级 AGP `9.5.3`、Kotlin `2.5.0`、KSP `2.3.16`、Hilt `2.61`、Miuix `0.9.5-rc06` 及 `miuix-icons-symbol`；去重首页 `ZlibOverlayHost`；底栏书架换为空心图标；顶栏分段切换器升级为原生 `GlassSegmentedTabRow`（`surfaceAlpha = 1f`）；全站底部抽屉升级为 `GlassBottomSheet(..., progressiveBlur = true)`；修正详情顶栏分享按钮尺寸；重构下载管理两层卡片排版与阶段提示条；设置页统一 `ZlibToastHost`。
+- **下载加速、慢速切镜与阶段提示（ADR-133/136/137）**：新增 `PreferIpv4Dns`、异步双缓冲 `StreamCopy`（含 30s 停滞超时与低速触发 `SlowTransferPolicy`）、匿名 CDN 4 路安全分段并发 `SegmentedDownloader`（≥ 1 MiB 且强 `ETag`）、HTTP 416 完成态恢复与扩展魔数校验；修正 `DownloadEngine.isDiamwallChallenge` 误判；新增内存态 `MirrorDownloadHealth`、`DownloadRunner` 低速／不可用自动切镜及 `DownloadPhases` 中英文专属文案与通知同步。
+- **浏览缓存与双路域名审计（ADR-134/138）**：`searchFilterOptions()` 并发拉取；书架接入 Room 封面查表缓存；统一 Coil 3 共享内存与磁盘缓存；通过直连 + VPN 双路严格 TLS 实测清理 4 个失效域并新增 19 个官方镜像（扩充至 34 官方 + 32 社区，详录于 `docs/MIRROR_AUDIT.md`）；启动后一次性后台测速支持未锁定时实时切向显著更快健康域（≥ 150ms）并最终收敛至最优域。
+
+新增及更新单测覆盖 `PreferIpv4DnsTest`、`SegmentedDownloaderTest`、`DownloadDiamwallTest`、`MirrorDownloadHealthTest`、`StreamCopyTest`、`DownloadRangeTest`、`DownloadPublicationTest`、`DownloadDisplayOrderTest`、`DownloadNotificationsTest`、`DomainPolicyTest`、`DomainRepositoryTest`、`StartupCoordinatorTest`、`SearchFilterOptionsTest`、`LibraryViewModelTest`、`LoginViewModelTest` 与 `DownloadTaskCardTest`。执行 `test lint :app:prepareReleaseAssets --no-daemon --console=plain` 成功（2 分 55 秒），90 个测试套件共 615 项单测全部通过（0 失败／0 错误／0 跳过），15 份 lint 报告 0 error、9 条非阻断 warning。
+
+唯一正式通用包 `app/build/release/zhishi-1.5.5-universal.apk` 为 5,712,642 字节，SHA-256 `5f86283d1b86eac455e10c077ecdec9f1f21ab931e6fc6e141df1086eb0cb336`，与 `SHA256SUMS.txt` 一致。`apksigner` 验证成功，原证书 SHA-256 `d964fb1414f44fc8eb0f4a3c4835a5c8fb70e4527e3f039bc70b0e1ccaca032e`（`CN=qgming, C=CN`）；`aapt dump badging` 核对包名 `com.qgming.zlib`、`1.5.5`／`versionCode=13`、minSdk 33、targetSdk 37、非调试；ZIP 含 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 四种 ABI 共 8 个原生库，`zipalign -c -P 16 -v 4` 通过。未生成调试包或独立架构 APK。用户于 2026-12-24 明确要求递增版本至 `1.5.5`、编写详细更新日志、整体提交并发布最新版 GitHub Release。
+

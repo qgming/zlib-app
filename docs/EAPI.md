@@ -368,38 +368,39 @@ GET /eapi/book/{id}/{hash}/similar
 
 ## 3. 域名 allowlist
 
-内置后缀（含子域）：
+内置官方后缀（34 个，含子域，ADR-138）：
 
 ```
-1lib.sk, article.sk, articles.sk, z-lib.by, z-lib.fm, z-lib.gd, z-lib.gl,
-z-lib.sk, z-library.ec, z-library.gy, z-library.im, z-library.qa, z-library.sk,
-z-library.website, z101.by, zlib.bz, zlib.re
+1lib.sk, article.sk, articles.sk, bookabooki.fi, bookabooki.tw, czechbooks.sk,
+frenchbooks.sk, german-books.sk, italian-books.sk, japanese-books.sk, lexlib.fi,
+lexlib.tw, library-access.sk, librella.fi, librella.tw, portuguese-books.sk,
+spanish-books.sk, thai-books.sk, urdu-books.sk, z-lib.by, z-lib.bz, z-lib.fo,
+z-lib.gd, z-lib.gl, z-lib.sk, z-library.ec, z-library.gy, z-library.hn,
+z-library.im, z-library.qa, z-library.sk, z-library.website, z101.by, zlib.bz
 ```
 
 - 用户可添加精确 host（HTTPS、无端口/路径/查询/凭据、非 IP、非单标签）。
 - 不允许 `http://`。
 - 密码登录不跟随重定向，EAPI 其他请求不跨来源继续；下载重定向到 CDN 时无凭据跟随。
 
-### 直接分组的内置镜像（ADR-107）
+### 直接分组的内置镜像（ADR-107/111/138）
 
-目录直接展示 17 个官方与 34 个社区镜像。官方保留既有 16 个主机，增加团队公告的 `z-library.gy`。2026-11-26 对参考项目 `zlibx-ref` 提交 `a4c9f13cc7ec07b62c03e8b07a68d4d8044fc0e3` 的全部 41 个主机以及既有官方主机，分别通过本机 VPN 代理和不使用代理的直连路径做匿名检查；确认两条路径的出口不同。新增主机以至少一条路径 `/eapi/info/domains` 返回 HTTP 200、`success:1` 与 `domains` 数组为条件，不将 HTML 或跳转当作通过。
+目录直接展示 34 个官方与 32 个社区镜像（共 66 个）。2026-12-24 对原有 51 个内置域名及官方 `/eapi/info/domains/singlelogin`／公开公告候选执行本机 VPN 与直连双路匿名复测（严格校验证书）：移除 4 个失效域（官方 `z-lib.fm`、`zlib.re`，社区 `ireadhuang.sbs`、`adsblaze.com`），新增 19 个经 `/eapi/info/domains` 与 `/eapi/book/most-popular` 双端验证的一方官方镜像（含 6 个双路直连可用域与 9 个低延迟官方区域入口）。
 
-社区组按参考顺序直接纳入 33 个通过的精确主机，另加团队定制镜像公告中的 `libb.la`：
+社区组保留 32 个实测仍可用的精确主机（不扩充可信后缀）：
 
 ```
 bookroom.lifestyle, bibliotheca.world, bibliotheca.study,
 bibliotheca.lifestyle, luto.top, bibliotheca.life, anthology.lifestyle,
 elaborate.monster, s0u1.top, 26h2.tech, orangerain.space, zouwu.top,
-xn--t8j0bxa8hymnb.jp, 553211.xyz, loves.works, ireadhuang.sbs,
-elaborate.quest, elaborate.wtf, 9libmirror.tech, shunfei.shop,
-elaboratethinking.online, bookorg.tech, booook.me, 95427279.xyz,
-zkoo.site, adsblaze.com, 817523.xyz, toffeeboba.com, interflow.ch,
-110434.xyz, 226272.xyz, 86110101.xyz, 909190.xyz, libb.la
+xn--t8j0bxa8hymnb.jp, 553211.xyz, loves.works, elaborate.quest,
+elaborate.wtf, 9libmirror.tech, shunfei.shop, elaboratethinking.online,
+bookorg.tech, booook.me, 95427279.xyz, zkoo.site, 817523.xyz,
+toffeeboba.com, interflow.ch, 110434.xyz, 226272.xyz, 86110101.xyz,
+909190.xyz, libb.la
 ```
 
-参考中的 `z-library.im` 已在官方组，双线路均返回 DiamWall。另七个主机两条线路均失败，未纳入新增目录。完整逐域结果、失败分类与公告来源见 [MIRROR_AUDIT.md](MIRROR_AUDIT.md)。`z-library.gy` 和 `libb.la` 返回有效但为空的 `domains` 数组；目录精确主机允许此响应，未知跳转目标仍须证明已知家族兼容，不能据空数组进入发现列表。
-
-社区主机不扩充可信后缀。首次选择需确认精确主机授权，撤销后仍展示内置卡片；匿名体检成功不授信。手动全部体检覆盖完整目录，启动与故障恢复只覆盖官方、当前及已批准主机，局部结果合并保留。检查只证明当时接口兼容和连通性，不证明社区域名归属、长期可用性或真实账号业务。
+完整逐域双路审计结果、移除依据与新增验证记录见 [MIRROR_AUDIT.md](MIRROR_AUDIT.md)。按 ADR-111/138，两组内置镜像均可直接体检、选择并参与启动／后台测速自动切快域与下载慢速自动切镜；未知跳转发现域仍须证明已知家族兼容并经用户显式添加后才可接收凭据（ADR-102）。
 
 ### 人机验证页（ADR-108）
 

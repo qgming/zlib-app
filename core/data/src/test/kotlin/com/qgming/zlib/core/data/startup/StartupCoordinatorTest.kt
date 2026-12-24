@@ -31,7 +31,10 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -73,7 +76,7 @@ class StartupCoordinatorTest {
         )
         try {
             fixture.unhealthy += "z-lib.sk"
-            val fastHost = "z-lib.gd"
+            val fastHost = "librella.tw"
             val slowHosts = (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", fastHost)) + DomainPolicy.COMMUNITY_MIRROR_HOSTS
             slowHosts.forEach { fixture.gates[it] = gate }
 
@@ -124,9 +127,12 @@ class StartupCoordinatorTest {
         }
     }
 
-    @Test fun `background ranking probe populates latencies without switching away from active healthy host`() = runTest {
+    @Test fun `background ranking probe populates latencies and switches to faster healthy host when unlocked`() = runTest {
         withFixture(AppSettings(currentHost = "z-lib.sk", downloadTreeUri = "content://test/tree/books")) {
-            delaysMs["z-lib.sk"] = 40L
+            val fastHost = "zlib.bz"
+            delaysMs["z-lib.sk"] = 80L
+            (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", fastHost)).forEach { delaysMs[it] = 40L }
+            DomainPolicy.COMMUNITY_MIRROR_HOSTS.forEach { delaysMs[it] = 40L }
             coordinator.start()
 
             assertIs<StartupState.Ready>(coordinator.state.value)
@@ -135,9 +141,8 @@ class StartupCoordinatorTest {
 
             coordinator.probeInBackground()
 
-            // Active healthy host is preserved even if other mirrors answered faster.
-            assertEquals("z-lib.sk", domains.currentHostOrNull())
-            assertEquals("z-lib.sk", sessions.current()?.domain)
+            assertEquals(fastHost, domains.currentHostOrNull())
+            assertEquals(fastHost, sessions.current()?.domain)
             val totalCatalog = DomainPolicy.DEFAULT_PROBE_HOSTS.size + DomainPolicy.COMMUNITY_MIRROR_HOSTS.size
             assertEquals(totalCatalog, probeServer.requestCount)
             val officialHealthy = domains.checks.value.filter { it.healthy && it.host in DomainPolicy.DEFAULT_PROBE_HOSTS }
@@ -151,15 +156,70 @@ class StartupCoordinatorTest {
         }
     }
 
+    @Test fun `background ranking probe populates latencies without switching when host is locked`() = runTest {
+        withFixture(
+            AppSettings(
+                currentHost = "z-lib.sk",
+                lockedHost = "z-lib.sk",
+                downloadTreeUri = "content://test/tree/books",
+            ),
+        ) {
+            delaysMs["z-lib.sk"] = 60L
+            coordinator.start()
+
+            assertIs<StartupState.Ready>(coordinator.state.value)
+            assertEquals("z-lib.sk", domains.currentHostOrNull())
+
+            coordinator.probeInBackground()
+
+            assertEquals("z-lib.sk", domains.currentHostOrNull())
+            assertEquals("z-lib.sk", sessions.current()?.domain)
+            assertEquals("z-lib.sk", store.value.value.lockedHost)
+            val totalCatalog = DomainPolicy.DEFAULT_PROBE_HOSTS.size + DomainPolicy.COMMUNITY_MIRROR_HOSTS.size
+            assertEquals(totalCatalog, probeServer.requestCount)
+        }
+    }
+
+    @Test fun `background probe switches live to significantly faster host before slow hosts finish`() = runBlocking {
+        val gate = CountDownLatch(1)
+        val fixture = Fixture(
+            initial = AppSettings(currentHost = "z-lib.sk", downloadTreeUri = "content://test/tree/books"),
+            useRealIo = true,
+        )
+        try {
+            val fastHost = "zlib.bz"
+            fixture.delaysMs["z-lib.sk"] = 260L
+            val slowHosts = (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", fastHost)) + DomainPolicy.COMMUNITY_MIRROR_HOSTS
+            slowHosts.forEach { fixture.gates[it] = gate }
+
+            fixture.coordinator.start()
+            assertIs<StartupState.Ready>(fixture.coordinator.state.value)
+            assertEquals("z-lib.sk", fixture.domains.currentHostOrNull())
+
+            val bg = launch { fixture.coordinator.probeInBackground() }
+            withTimeout(5_000L) {
+                fixture.domains.currentHost.first { it == fastHost }
+            }
+            assertEquals(fastHost, fixture.domains.currentHostOrNull())
+            assertEquals(fastHost, fixture.sessions.current()?.domain)
+
+            gate.countDown()
+            bg.join()
+        } finally {
+            gate.countDown()
+            fixture.close()
+        }
+    }
+
     @Test fun `remembered healthy redirect to approved host activates final host`() = runTest {
-        withFixture(AppSettings(currentHost = "zlib.re", downloadTreeUri = "content://test/tree/books"), sessionDomain = "zlib.re") {
-            redirects["zlib.re"] = "zlib.bz"
+        withFixture(AppSettings(currentHost = "z-lib.by", downloadTreeUri = "content://test/tree/books"), sessionDomain = "z-lib.by") {
+            redirects["z-lib.by"] = "zlib.bz"
             coordinator.start()
 
             assertIs<StartupState.Ready>(coordinator.state.value)
             assertEquals("zlib.bz", domains.currentHostOrNull())
             assertEquals("zlib.bz", sessions.current()?.domain)
-            assertNotNull(domains.checks.value.first { it.host == "zlib.re" }.latencyMs)
+            assertNotNull(domains.checks.value.first { it.host == "z-lib.by" }.latencyMs)
         }
     }
 

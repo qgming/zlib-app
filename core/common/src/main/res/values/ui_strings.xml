@@ -365,6 +365,14 @@
     <string name="text_view_details">"查看原因"</string>
     <string name="text_queued">"排队中"</string>
     <string name="text_resolving_url">"解析地址"</string>
+    <string name="text_download_resolving_link">"正在解析下载地址…"</string>
+    <string name="text_download_resolving_via_host">"正在通过 %1$s 解析下载地址…"</string>
+    <string name="text_download_switching_slow_mirror">"当前线路下载较慢，正在切换更快的镜像…"</string>
+    <string name="text_download_switching_unavailable_mirror">"当前镜像不可用，正在切换其他镜像…"</string>
+    <string name="text_download_resolving_after_switch">"已切换至 %1$s，正在重新解析下载地址…"</string>
+    <string name="text_download_retrying_in">"网络波动，%1$d 秒后自动重试（%2$d/%3$d）…"</string>
+    <string name="text_download_switching_account">"当前账号额度已用完，正在切换其他账号…"</string>
+    <string name="text_download_verifying_session">"正在重新验证登录状态…"</string>
     <string name="text_downloading">"下载中"</string>
     <string name="text_downloading_with_speed">"下载中 · %1$s"</string>
     <string name="text_waiting_to_retry_download">"等待重试下载"</string>

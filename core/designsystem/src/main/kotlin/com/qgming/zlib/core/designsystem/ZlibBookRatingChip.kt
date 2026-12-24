@@ -25,8 +25,6 @@ import com.qgming.zlib.core.model.Book
 import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.StarFill
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class BookRatings(val interest: String?, val quality: String?) {
@@ -65,7 +63,7 @@ internal fun ZlibBookRatingChip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            MiuixIcons.Glass.Normal.StarFill,
+            ZlibIcons.StarFill,
             contentDescription = null,
             modifier = Modifier.size(if (compact) 14.dp else 15.dp),
             tint = yellow,

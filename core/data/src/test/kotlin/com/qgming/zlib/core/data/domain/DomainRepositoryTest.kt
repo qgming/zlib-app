@@ -243,12 +243,12 @@ class DomainRepositoryTest {
     @Test
     fun `anonymous discovery never makes a mirror eligible to receive credentials`() = runTest {
         fixture {
-            redirects["zlib.re"] = "zh.mirror.test"
-            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - "zlib.re") + DomainPolicy.COMMUNITY_MIRROR_HOSTS
+            redirects["z-lib.by"] = "zh.mirror.test"
+            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - "z-lib.by") + DomainPolicy.COMMUNITY_MIRROR_HOSTS
 
             repository.probeAll()
 
-            val redirector = repository.checks.value.first { it.host == "zlib.re" }
+            val redirector = repository.checks.value.first { it.host == "z-lib.by" }
             assertTrue(redirector.healthy)
             assertEquals("zh.mirror.test", redirector.redirectTarget)
             assertTrue(repository.checks.value.any { it.host == "zh.mirror.test" && it.healthy })
@@ -284,13 +284,13 @@ class DomainRepositoryTest {
     @Test
     fun `unverified redirect target never becomes usable`() = runTest {
         fixture {
-            redirects["zlib.re"] = "phish.test"
+            redirects["z-lib.by"] = "phish.test"
             unverified += "phish.test"
-            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - "zlib.re") + DomainPolicy.COMMUNITY_MIRROR_HOSTS
+            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - "z-lib.by") + DomainPolicy.COMMUNITY_MIRROR_HOSTS
 
             repository.probeAll()
 
-            val redirector = repository.checks.value.first { it.host == "zlib.re" }
+            val redirector = repository.checks.value.first { it.host == "z-lib.by" }
             assertFalse(redirector.healthy)
             assertNull(redirector.redirectTarget)
             assertFalse(registry.isAllowed("phish.test"))
@@ -336,18 +336,18 @@ class DomainRepositoryTest {
         fixture {
             sessions.add(Session("1", "k", "z-lib.gd", emptyMap()))
             repository.addCustomHost("zh.mirror.test")
-            redirects["zlib.re"] = "zh.mirror.test"
-            unhealthy += DomainPolicy.DEFAULT_PROBE_HOSTS - "zlib.re"
+            redirects["z-lib.by"] = "zh.mirror.test"
+            unhealthy += DomainPolicy.DEFAULT_PROBE_HOSTS - "z-lib.by"
 
             repository.setAutoSwitchEnabled(false)
-            val result = assertIs<AppResult.Success<String>>(repository.setCurrentHost("zlib.re"))
-            assertEquals("zlib.re", repository.settings.value.lockedHost)
-            assertEquals("zlib.re", result.value)
+            val result = assertIs<AppResult.Success<String>>(repository.setCurrentHost("z-lib.by"))
+            assertEquals("z-lib.by", repository.settings.value.lockedHost)
+            assertEquals("z-lib.by", result.value)
 
             repository.probeAll()
 
             assertEquals("zh.mirror.test", repository.currentHostOrNull())
-            assertEquals("zlib.re", repository.settings.value.lockedHost)
+            assertEquals("z-lib.by", repository.settings.value.lockedHost)
             assertEquals("zh.mirror.test", sessions.current()?.domain)
         }
     }
@@ -387,27 +387,68 @@ class DomainRepositoryTest {
     }
 
     @Test
-    fun `background ranking probe preserves active host and yields to manual selection`() = runTest {
+    fun `background ranking probe switches to faster healthy allowed host and updates session`() = runTest {
         fixture(AppSettings(currentHost = "z-lib.sk")) {
-            delaysMs["z-lib.sk"] = 30L
+            val original = Session("123", "test-key", "z-lib.sk", mapOf("remix_userid" to "123", "remix_userkey" to "test-key"))
+            sessions.add(original)
+            val fastHost = "librella.tw"
+            delaysMs["z-lib.sk"] = 80L
+            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", fastHost)) + DomainPolicy.COMMUNITY_MIRROR_HOSTS
             assertEquals(AppResult.Success("z-lib.sk"), repository.ensureUsableHostForStartup())
             assertEquals(1, server.requestCount)
 
             repository.probeRemainingForRankingInBackground()
 
-            assertEquals("z-lib.sk", repository.currentHostOrNull())
+            assertEquals(fastHost, repository.currentHostOrNull())
+            assertEquals(original.withDomain(fastHost), sessions.current())
+            assertNull(repository.settings.value.lockedHost)
             val totalCatalog = DomainPolicy.DEFAULT_PROBE_HOSTS.size + DomainPolicy.COMMUNITY_MIRROR_HOSTS.size
             assertEquals(totalCatalog, server.requestCount)
+            assertTrue(repository.checks.value.first { it.host == fastHost }.healthy)
+        }
+    }
+
+    @Test
+    fun `background ranking probe keeps locked host even when faster mirror is found`() = runTest {
+        fixture(AppSettings(currentHost = "z-lib.sk", lockedHost = "z-lib.sk")) {
+            val original = Session("123", "test-key", "z-lib.sk", mapOf("remix_userid" to "123", "remix_userkey" to "test-key"))
+            sessions.add(original)
+            delaysMs["z-lib.sk"] = 80L
+            assertEquals(AppResult.Success("z-lib.sk"), repository.ensureUsableHostForStartup())
+
+            repository.probeRemainingForRankingInBackground()
+
+            assertEquals("z-lib.sk", repository.currentHostOrNull())
+            assertEquals(original, sessions.current())
+            assertEquals("z-lib.sk", repository.settings.value.lockedHost)
             assertTrue(repository.checks.value.filter { it.host in DomainPolicy.DEFAULT_PROBE_HOSTS }.all { it.healthy && it.latencyMs != null })
         }
     }
 
     @Test
+    fun `background ranking probe stays on startup host when startup host is fastest and ignores unapproved redirect`() = runTest {
+        fixture(AppSettings(currentHost = "zlib.bz")) {
+            val slowHost = "z-library.website"
+            delaysMs[slowHost] = 80L
+            redirects["z-lib.by"] = "zh.unapproved.test"
+            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("zlib.bz", slowHost, "z-lib.by")) + DomainPolicy.COMMUNITY_MIRROR_HOSTS
+
+            assertEquals(AppResult.Success("zlib.bz"), repository.ensureUsableHostForStartup())
+            repository.probeRemainingForRankingInBackground()
+
+            assertEquals("zlib.bz", repository.currentHostOrNull())
+            assertFalse(registry.isAllowed("zh.unapproved.test"))
+        }
+    }
+
+    @Test
     fun `startup probe uses previously ranked lower latency candidates first on subsequent fallback`() = runTest {
-        fixture(AppSettings(currentHost = "z-lib.sk")) {
+        fixture(AppSettings(currentHost = "z-lib.sk", lockedHost = null)) {
             val fastHost = "z-library.website"
             val slowHost = "zlib.bz"
-            delaysMs[slowHost] = 60L
+            delaysMs["z-lib.sk"] = 0L
+            delaysMs[fastHost] = 20L
+            delaysMs[slowHost] = 80L
             unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", fastHost, slowHost)) + DomainPolicy.COMMUNITY_MIRROR_HOSTS
 
             assertEquals(AppResult.Success("z-lib.sk"), repository.ensureUsableHostForStartup())
@@ -416,7 +457,7 @@ class DomainRepositoryTest {
             val checksByHost = repository.checks.value.associateBy { it.host }
             assertTrue((checksByHost[fastHost]?.latencyMs ?: Long.MAX_VALUE) < (checksByHost[slowHost]?.latencyMs ?: 0L))
 
-            // Now the active host fails; startup should fall back and pick a healthy candidate.
+            // Now the active host fails; startup should fall back and pick the fastest healthy candidate.
             unhealthy += "z-lib.sk"
             val result = assertIs<AppResult.Success<String>>(repository.ensureUsableHostForStartup())
             assertEquals(fastHost, result.value)
@@ -426,10 +467,10 @@ class DomainRepositoryTest {
 
     @Test
     fun `persisted latency weights prioritize faster hosts across cold restarts`() = runTest {
-        fixture(AppSettings(currentHost = "z-lib.sk")) {
+        fixture(AppSettings(currentHost = "z-lib.sk", lockedHost = "z-lib.sk")) {
             val fastCommunity = DomainPolicy.COMMUNITY_MIRROR_HOSTS.last()
             val slowOfficial = DomainPolicy.DEFAULT_PROBE_HOSTS.first()
-            delaysMs[slowOfficial] = 60L
+            delaysMs[slowOfficial] = 80L
             unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("z-lib.sk", slowOfficial)) +
                 (DomainPolicy.COMMUNITY_MIRROR_HOSTS - fastCommunity)
 
@@ -440,12 +481,42 @@ class DomainRepositoryTest {
             assertTrue(store.value.value.hostLatenciesMs[slowOfficial] != null)
             assertTrue(store.value.value.hostLatenciesMs.getValue(fastCommunity) < store.value.value.hostLatenciesMs.getValue(slowOfficial))
 
-            // Simulate a fresh cold start where the previous active host is now down.
+            // Unlock and simulate a fresh cold start where the previous active host is now down.
+            assertIs<AppResult.Success<Unit>>(repository.setAutoSwitchEnabled(true))
             unhealthy += "z-lib.sk"
             val restarted = newRepository(AllowedHostRegistry())
             val selected = assertIs<AppResult.Success<String>>(restarted.ensureUsableHostForStartup())
             assertEquals(fastCommunity, selected.value)
             assertEquals(fastCommunity, restarted.currentHostOrNull())
+        }
+    }
+
+    @Test
+    fun `download failover rotates to a healthy non-penalized mirror and respects locked host`() = runTest {
+        fixture(AppSettings(currentHost = "zlib.bz")) {
+            val original = Session("123", "test-key", "zlib.bz", mapOf("remix_userid" to "123", "remix_userkey" to "test-key"))
+            sessions.add(original)
+            unhealthy += (DomainPolicy.DEFAULT_PROBE_HOSTS - setOf("zlib.bz", "z-lib.by", "z101.by")) +
+                DomainPolicy.COMMUNITY_MIRROR_HOSTS
+            delaysMs["zlib.bz"] = 0L
+            delaysMs["z-lib.by"] = 30L
+            delaysMs["z101.by"] = 80L
+            repository.probeAll()
+            assertEquals("zlib.bz", repository.currentHostOrNull())
+
+            // Penalize z-lib.by so download failover picks z101.by instead.
+            mirrorHealth.recordSlowTransfer("z-lib.by", bytesPerSecond = 4L * 1024)
+            assertTrue(repository.canAutoSwitchForDownload(setOf("zlib.bz")))
+            val switched = repository.switchToAlternativeHealthyHost(setOf("zlib.bz"))
+            assertEquals("z101.by", switched)
+            assertEquals("z101.by", repository.currentHostOrNull())
+            assertEquals(original.withDomain("z101.by"), sessions.current())
+
+            // Locking the host disables download failover completely (ADR-052).
+            assertIs<AppResult.Success<Unit>>(repository.setAutoSwitchEnabled(false))
+            assertFalse(repository.canAutoSwitchForDownload(setOf("z101.by")))
+            assertNull(repository.switchToAlternativeHealthyHost(setOf("z101.by")))
+            assertEquals("z101.by", repository.currentHostOrNull())
         }
     }
 
@@ -506,6 +577,7 @@ class DomainRepositoryTest {
         }
         val sessions = SessionManager(sessionStore, dispatchers)
         val registry = AllowedHostRegistry()
+        val mirrorHealth = MirrorDownloadHealth()
         val repository = newRepository()
 
         fun newRepository(registry: AllowedHostRegistry = this.registry) = DomainRepository(
@@ -513,7 +585,7 @@ class DomainRepositoryTest {
                 OkHttpClient(), dispatchers, isAllowedHost = registry::isProbeAllowed,
                 isTrustedHost = { registry.isAllowed(it) || DomainPolicy.isCatalogHost(it) },
                 baseUrlFor = { server.url("/$it").toString() }, requireHttps = false,
-            ), store, sessions, registry, dispatchers,
+            ), store, sessions, registry, dispatchers, mirrorHealth,
         )
     }
 

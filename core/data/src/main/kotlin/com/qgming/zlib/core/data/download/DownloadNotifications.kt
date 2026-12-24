@@ -16,6 +16,7 @@ import com.qgming.zlib.core.common.R
 import com.qgming.zlib.core.common.downloadSpeedText
 import com.qgming.zlib.core.database.DownloadEntity
 import com.qgming.zlib.core.database.DownloadStates
+import com.qgming.zlib.core.model.DownloadPhase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +25,12 @@ import javax.inject.Singleton
 class DownloadNotifications @Inject constructor(
     @ApplicationContext private val context: Context,
     private val speeds: DownloadSpeeds,
+    private val phases: DownloadPhases,
 ) {
+    internal constructor(
+        context: Context,
+        speeds: DownloadSpeeds,
+    ) : this(context, speeds, DownloadPhases())
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val lifecycle = DownloadNotificationLifecycle()
     private var current: DownloadEntity? = null
@@ -88,7 +94,9 @@ class DownloadNotifications @Inject constructor(
     @Synchronized
     internal fun refresh() {
         val item = current ?: return
-        if (lifecycle.shouldPost(item.id, item.state, System.nanoTime())) {
+        val phaseKey = phases.phase.value?.takeIf { it.taskId == item.id }?.phase?.toString().orEmpty()
+        val stateKey = if (phaseKey.isEmpty()) item.state else "${item.state}:$phaseKey"
+        if (lifecycle.shouldPost(item.id, stateKey, System.nanoTime())) {
             manager.notify(NOTIFICATION_ID, progress(item))
         }
     }
@@ -198,14 +206,33 @@ class DownloadNotifications @Inject constructor(
     }
 
     private fun progressText(item: DownloadEntity): String {
-        if (item.state == DownloadStates.RESOLVING) return appText(TextR.string.text_resolving_url)
-        if (item.state == DownloadStates.QUEUED) return appText(TextR.string.text_waiting_to_retry_download)
+        val livePhase = phases.phase.value?.takeIf { it.taskId == item.id }?.phase
+        if (item.state == DownloadStates.RESOLVING) {
+            return livePhase?.notificationText() ?: appText(TextR.string.text_resolving_url)
+        }
+        if (item.state == DownloadStates.QUEUED) {
+            return livePhase?.notificationText() ?: appText(TextR.string.text_waiting_to_retry_download)
+        }
         val speed = speeds.speed.value?.takeIf { it.taskId == item.id }?.bytesPerSecond ?: 0L
         val status = appText(TextR.string.text_downloading_with_speed, downloadSpeedText(speed))
         val written = "%.1f MB".format(item.bytesWritten / 1024.0 / 1024.0)
         val total = item.totalBytes?.takeIf { it > 0 }
         val progress = if (total == null) written else "$written / %.1f MB".format(total / 1024.0 / 1024.0)
         return "$status · $progress"
+    }
+
+    private fun DownloadPhase.notificationText(): String = when (this) {
+        is DownloadPhase.Resolving -> if (host.isNullOrBlank()) {
+            appText(TextR.string.text_download_resolving_link)
+        } else {
+            appText(TextR.string.text_download_resolving_via_host, host)
+        }
+        is DownloadPhase.SwitchingSlowMirror -> appText(TextR.string.text_download_switching_slow_mirror)
+        is DownloadPhase.SwitchingUnavailableMirror -> appText(TextR.string.text_download_switching_unavailable_mirror)
+        is DownloadPhase.ResolvingAfterSwitch -> appText(TextR.string.text_download_resolving_after_switch, host)
+        is DownloadPhase.Retrying -> appText(TextR.string.text_download_retrying_in, delaySeconds, attempt, maxAttempts)
+        DownloadPhase.SwitchingAccount -> appText(TextR.string.text_download_switching_account)
+        DownloadPhase.VerifyingSession -> appText(TextR.string.text_download_verifying_session)
     }
 
     private fun label(code: String): String = when (code) {

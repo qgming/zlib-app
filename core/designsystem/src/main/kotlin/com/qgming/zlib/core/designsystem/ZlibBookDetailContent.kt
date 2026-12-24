@@ -54,12 +54,6 @@ import com.qgming.zlib.core.model.Book
 import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Data
-import top.yukonga.miuix.kmp.icon.glass.Date
-import top.yukonga.miuix.kmp.icon.glass.Document
-import top.yukonga.miuix.kmp.icon.glass.Translate
-import top.yukonga.miuix.kmp.icon.glass.StarFill
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COLLAPSED_DESCRIPTION_LINES = 5
@@ -160,13 +154,12 @@ fun ZlibBookMetadataChips(
                 ZlibBookRatingChip(book, compact = compact, background = chipColor)
                 return@forEach
             }
-            val icons = MiuixIcons.Glass.Normal
             val icon = when (chip.field) {
-                BookDetailField.Rating -> icons.StarFill
-                BookDetailField.Year -> icons.Date
-                BookDetailField.Language -> icons.Translate
-                BookDetailField.Format -> icons.Document
-                BookDetailField.FileSize -> icons.Data
+                BookDetailField.Rating -> ZlibIcons.StarFill
+                BookDetailField.Year -> ZlibIcons.Date
+                BookDetailField.Language -> ZlibIcons.Translate
+                BookDetailField.Format -> ZlibIcons.Document
+                BookDetailField.FileSize -> ZlibIcons.Data
             }
             val description = "${stringResource(chip.field.labelRes)}: ${chip.value}"
             Row(

@@ -365,6 +365,14 @@
     <string name="text_view_details">"View details"</string>
     <string name="text_queued">"Queued"</string>
     <string name="text_resolving_url">"Resolving URL"</string>
+    <string name="text_download_resolving_link">"Resolving download link…"</string>
+    <string name="text_download_resolving_via_host">"Resolving download link via %1$s…"</string>
+    <string name="text_download_switching_slow_mirror">"Slow download, switching to a faster mirror…"</string>
+    <string name="text_download_switching_unavailable_mirror">"Mirror unavailable, switching to another mirror…"</string>
+    <string name="text_download_resolving_after_switch">"Switched to %1$s, resolving download link…"</string>
+    <string name="text_download_retrying_in">"Network hiccup, retrying in %1$ds (%2$d/%3$d)…"</string>
+    <string name="text_download_switching_account">"Daily quota reached, switching account…"</string>
+    <string name="text_download_verifying_session">"Re-verifying session…"</string>
     <string name="text_downloading">"Downloading"</string>
     <string name="text_downloading_with_speed">"Downloading · %1$s"</string>
     <string name="text_waiting_to_retry_download">"Waiting to retry download"</string>

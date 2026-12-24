@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import androidx.core.app.NotificationCompat
 import com.qgming.zlib.core.database.DownloadEntity
 import com.qgming.zlib.core.database.DownloadStates
+import com.qgming.zlib.core.model.DownloadPhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -160,5 +161,27 @@ class DownloadNotificationsTest {
         notifications.refresh()
         notifications.update(item.copy(state = DownloadStates.RESOLVING))
         assertNull(shadowOf(manager).getNotification(DownloadNotifications.NOTIFICATION_ID))
+    }
+
+    @Test
+    fun `live phase updates notification text immediately across mirror switch and re-resolve`() {
+        val phases = DownloadPhases()
+        val tracked = DownloadNotifications(context, speeds, phases).apply { ensureChannel() }
+        val resolving = item.copy(state = DownloadStates.RESOLVING)
+        phases.set(item.id, DownloadPhase.SwitchingSlowMirror("zlib.bz"))
+        tracked.begin(resolving)
+        val switchingText = shadowOf(manager).getNotification(DownloadNotifications.NOTIFICATION_ID)
+            .extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(switchingText.contains("切换"), switchingText)
+
+        phases.set(item.id, DownloadPhase.ResolvingAfterSwitch("zlib.re", slowFallback = true))
+        tracked.update(resolving)
+        val reResolvingText = shadowOf(manager).getNotification(DownloadNotifications.NOTIFICATION_ID)
+            .extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(reResolvingText.contains("zlib.re"), reResolvingText)
+
+        phases.clear(item.id)
+        val fallback = tracked.progress(resolving).extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(fallback.contains("解析"), fallback)
     }
 }

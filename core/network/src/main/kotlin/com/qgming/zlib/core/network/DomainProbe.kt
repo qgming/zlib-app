@@ -72,10 +72,18 @@ class DomainProbe(
         }
     }
 
-    suspend fun probeAll(hosts: List<String>, concurrency: Int = 8): List<DomainCheck> = coroutineScope {
+    suspend fun probeAll(
+        hosts: List<String>,
+        concurrency: Int = 8,
+        onEach: suspend (DomainCheck) -> Unit = {},
+    ): List<DomainCheck> = coroutineScope {
         val semaphore = Semaphore(concurrency.coerceAtLeast(1))
         hosts.distinct().map { host ->
-            async { semaphore.withPermit { probe(host) } }
+            async {
+                val check = semaphore.withPermit { probe(host) }
+                onEach(check)
+                check
+            }
         }.awaitAll()
     }
 

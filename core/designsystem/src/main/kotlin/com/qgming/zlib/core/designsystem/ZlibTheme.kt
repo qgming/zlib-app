@@ -39,7 +39,7 @@ internal fun zlibIsDark() = MiuixTheme.colorScheme.background.luminance() < 0.5f
 
 @Composable
 @ReadOnlyComposable
-internal fun zlibGlassStroke() = if (zlibIsDark()) GlassEdgeStrokes.MiddleDark else GlassEdgeStrokes.MiddleLight
+internal fun zlibGlassStroke() = GlassEdgeStrokes.forTheme(zlibIsDark())
 
 private val LightPage = Color(0xFFF5F5F5)
 private val DarkCard = Color(0xFF202022)

@@ -223,8 +223,9 @@ fun ZlibStateCard(
     message: String,
     actionLabel: String = stringResource(TextR.string.text_retry),
     onAction: (() -> Unit)? = null,
+    cornerRadius: Dp = 16.dp,
 ) {
-    ZlibCard {
+    ZlibCard(cornerRadius = cornerRadius) {
         Text(title, style = MiuixTheme.textStyles.title4)
         Text(
             text = message,

@@ -16,6 +16,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -80,6 +81,7 @@ class LibraryViewModel @Inject constructor(
     private val attemptedCovers = mutableSetOf<String>()
     private val covers = mutableMapOf<String, String>()
     private val coverPermits = Semaphore(3)
+    private var coverFlushJob: Job? = null
     private var favoriteRevision = favorites.changes.value
 
     init {
@@ -125,6 +127,8 @@ class LibraryViewModel @Inject constructor(
         _sessionGeneration.value++
         requests.values.forEach { it.cancel() }
         coverRequests.values.forEach { it.cancel() }
+        coverFlushJob?.cancel()
+        coverFlushJob = null
         deleteRequest?.cancel()
         _historyAction.value = HistoryActionState()
         historyNeedsRefresh = false
@@ -235,15 +239,32 @@ class LibraryViewModel @Inject constructor(
         val requestGeneration = generation
         val requestSession = activeSession
         coverRequests[book.ref] = viewModelScope.launch {
+            val localCover = repository.cachedCover(book)?.takeIf(String::isNotBlank)
+            if (generation != requestGeneration || sessions.current() != requestSession) return@launch
+            if (localCover != null) {
+                coverRequests.remove(book.ref)
+                covers[book.ref] = localCover
+                scheduleCoverFlush(requestGeneration, requestSession)
+                return@launch
+            }
             val result = coverPermits.withPermit { repository.detail(book) }
             if (generation != requestGeneration || sessions.current() != requestSession) return@launch
             coverRequests.remove(book.ref)
             if (result is AppResult.Success && result.value.ref == book.ref && result.value.coverUrl.isNotBlank()) {
                 covers[book.ref] = result.value.coverUrl
-                _remote.update { states ->
-                    states.mapValues { (_, state) ->
-                        state.copy(page = state.page?.let { it.copy(books = it.books.map(::withCachedCover)) })
-                    }
+                scheduleCoverFlush(requestGeneration, requestSession)
+            }
+        }
+    }
+
+    private fun scheduleCoverFlush(requestGeneration: Long, requestSession: com.qgming.zlib.core.model.Session?) {
+        if (coverFlushJob?.isActive == true) return
+        coverFlushJob = viewModelScope.launch {
+            delay(COVER_FLUSH_DEBOUNCE_MILLIS)
+            if (generation != requestGeneration || sessions.current() != requestSession) return@launch
+            _remote.update { states ->
+                states.mapValues { (_, state) ->
+                    state.copy(page = state.page?.let { it.copy(books = it.books.map(::withCachedCover)) })
                 }
             }
         }
@@ -254,5 +275,9 @@ class LibraryViewModel @Inject constructor(
 
     private fun updateRemote(source: CloudLibrarySource, state: RemoteLibraryState) {
         _remote.update { it + (source to state) }
+    }
+
+    private companion object {
+        private const val COVER_FLUSH_DEBOUNCE_MILLIS = 40L
     }
 }

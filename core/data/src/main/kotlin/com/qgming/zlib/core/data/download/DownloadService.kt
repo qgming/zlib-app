@@ -32,6 +32,7 @@ class DownloadService : Service() {
     // Service lifecycle and command bookkeeping share Main; the runner performs its IO off Main.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
+    private var heartbeatJob: Job? = null
     private var pendingCommands = 0
     private var latestStartId = 0
     private var queueRequested = false
@@ -44,12 +45,6 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         notifications.ensureChannel()
-        scope.launch {
-            while (isActive) {
-                delay(1_000)
-                notifications.refresh()
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -131,6 +126,7 @@ class DownloadService : Service() {
             return
         }
         queueRequested = false
+        startHeartbeat()
         val worker = scope.launch { runner.runQueue() }
         job = worker
         // Completion must not await the command mutex: a control holds it while joining this job.
@@ -139,6 +135,7 @@ class DownloadService : Service() {
                 controlMutex.withLock {
                     if (job === worker) {
                         job = null
+                        stopHeartbeat()
                         if (pendingCommands == 0) {
                             if (queueRequested) startQueue() else {
                                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -152,6 +149,21 @@ class DownloadService : Service() {
         }
     }
 
+    private fun startHeartbeat() {
+        if (heartbeatJob?.isActive == true) return
+        heartbeatJob = scope.launch {
+            while (isActive) {
+                delay(1_000)
+                notifications.refresh()
+            }
+        }
+    }
+
+    private fun stopHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+    }
+
     override fun onTimeout(startId: Int, fgsType: Int) {
         if (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC != 0) {
             stopForForegroundLimit(DownloadCodes.FOREGROUND_TIMEOUT)
@@ -160,6 +172,7 @@ class DownloadService : Service() {
 
     private fun stopForForegroundLimit(reason: String) {
         stopping = true
+        stopHeartbeat()
         job?.cancel()
         runner.stopForForegroundLimit(reason)
         notifications.stop()
@@ -169,6 +182,7 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        stopHeartbeat()
         job?.cancel()
         runner.cancelActiveTransfer()
         scope.cancel()

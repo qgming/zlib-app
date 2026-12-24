@@ -27,8 +27,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.More
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -42,7 +40,7 @@ fun ZlibPreviewPage(
 ) {
     val anchor = rememberGlassPopupAnchor()
     val moreLabel = stringResource(TextR.string.text_preview_more)
-    val moreIcon = MiuixIcons.Glass.Normal.More
+    val moreIcon = ZlibIcons.More
     var showMenu by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalZlibGlass provides false) {
         Box(Modifier.fillMaxSize()) {

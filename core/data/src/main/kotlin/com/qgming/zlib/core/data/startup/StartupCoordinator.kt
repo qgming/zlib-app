@@ -26,7 +26,8 @@ sealed interface StartupState {
 /**
  * Gate the first use on local directory selection, then verify a usable domain before entering
  * the shell so Discover/Bookshelf immediately talk to a live host instead of waiting on a blank
- * screen. Remaining mirrors are probed in the background to refine latency-based ranking weights.
+ * screen. Remaining mirrors are probed in the background to refine latency-based ranking weights
+ * and switch to a faster healthy allowed mirror when auto-switch is enabled (ADR-138).
  */
 @Singleton
 class StartupCoordinator @Inject constructor(
@@ -77,8 +78,9 @@ class StartupCoordinator @Inject constructor(
     }
 
     /**
-     * One-shot background probe of mirrors not yet checked at startup. Populates latencies and
-     * ranking weights without blocking entry or switching away from the active healthy host.
+     * One-shot background probe of mirrors not yet checked at startup (ADR-138). Populates
+     * latencies and ranking weights without blocking entry, and switches to a faster healthy
+     * allowed mirror when auto-switch is enabled (`lockedHost == null`).
      */
     suspend fun probeInBackground() {
         withContext(dispatchers.io) {

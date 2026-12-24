@@ -26,10 +26,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Hide
-import top.yukonga.miuix.kmp.icon.glass.LockOutline
-import top.yukonga.miuix.kmp.icon.glass.Show
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val PasswordMaskTransformation = OutputTransformation {
@@ -104,7 +100,7 @@ fun ZlibLoginForm(
                         backgroundColor = Color.Transparent,
                     ) {
                         Icon(
-                            imageVector = if (passwordVisible) MiuixIcons.Glass.Normal.Hide else MiuixIcons.Glass.Normal.Show,
+                            imageVector = if (passwordVisible) ZlibIcons.Hide else ZlibIcons.Show,
                             contentDescription = null,
                             tint = colors.onSurfaceVariantSummary,
                             modifier = Modifier.size(20.dp),
@@ -121,7 +117,7 @@ fun ZlibLoginForm(
             verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                imageVector = MiuixIcons.Glass.Normal.LockOutline,
+                imageVector = ZlibIcons.Lock,
                 contentDescription = null,
                 tint = colors.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 1.dp).size(15.dp),

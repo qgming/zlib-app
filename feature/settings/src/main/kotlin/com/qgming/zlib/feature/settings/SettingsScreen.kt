@@ -1,17 +1,13 @@
 package com.qgming.zlib.feature.settings
 
-import com.qgming.zlib.core.common.appText
 import com.qgming.zlib.core.common.R as TextR
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -22,7 +18,7 @@ import com.qgming.zlib.core.designsystem.ZlibAboutGroup
 import com.qgming.zlib.core.designsystem.ZlibPreferenceGroup
 import com.qgming.zlib.core.designsystem.ZlibPreferenceLink
 import com.qgming.zlib.core.designsystem.ZlibPreferenceMenu
-import com.qgming.zlib.core.designsystem.ZlibStateCard
+import com.qgming.zlib.core.designsystem.ZlibToastHost
 import com.qgming.zlib.core.model.ThemeMode
 import com.qgming.zlib.core.model.BookGridColumns
 import com.qgming.zlib.core.common.AppLanguage
@@ -59,21 +55,13 @@ fun SettingsScreen(
     val configuration = LocalConfiguration.current
     val language = remember(configuration) { languageManager.selected }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var notice by remember { mutableStateOf<String?>(null) }
     val directoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::setDownloadDirectory)
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { notice = it }
-    }
+    ZlibToastHost(viewModel.events, key = state.account?.id)
 
     ZlibCardList(padding) {
-        notice?.let { message ->
-            item(key = "notice") {
-                ZlibStateCard(appText(TextR.string.text_settings_notice), message, actionLabel = appText(TextR.string.text_ok), onAction = { notice = null })
-            }
-        }
         item(key = "account") {
             ZlibPreferenceGroup {
                 ZlibPreferenceLink(

@@ -67,6 +67,7 @@ import com.qgming.zlib.core.designsystem.ZlibLoading
 import com.qgming.zlib.core.designsystem.ZlibMenuAction
 import com.qgming.zlib.core.designsystem.ZlibPage
 import com.qgming.zlib.core.designsystem.ZlibPublicationCard
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibStateCard
 import com.qgming.zlib.core.designsystem.ZlibToastHost
 import com.qgming.zlib.core.designsystem.rememberZlibToastHostState
@@ -251,10 +252,10 @@ fun DetailScreen(
         }
 
         BooklistPickerSheet(picker, pickerViewModel)
-        ZlibGlassBottomSheet(show = state.formats != null, title = stringResource(TextR.string.text_choose_download_format), onDismiss = viewModel::dismissFormats) {
+        ZlibScrollableGlassBottomSheet(show = state.formats != null, title = stringResource(TextR.string.text_choose_download_format), onDismiss = viewModel::dismissFormats) { sheetPadding ->
             state.formats?.let { menu ->
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(sheetPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when {

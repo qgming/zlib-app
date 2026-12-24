@@ -19,20 +19,34 @@ class DomainPolicyTest {
 
     @Test
     fun `directly usable hosts are probed first`() {
-        assertEquals(listOf("zlib.bz", "zlib.re", "z101.by"), DomainPolicy.DEFAULT_PROBE_HOSTS.take(3))
-        assertEquals(DomainPolicy.DEFAULT_PROBE_HOSTS.distinct(), DomainPolicy.DEFAULT_PROBE_HOSTS)
-        // DiamWall-protected hosts and the expired-certificate host come last (ADR-066).
+        assertEquals(34, DomainPolicy.BUILT_IN_SUFFIXES.size)
         assertEquals(
-            listOf("z-library.im", "z-lib.sk", "z-library.sk", "1lib.sk", "z-lib.fm"),
-            DomainPolicy.DEFAULT_PROBE_HOSTS.takeLast(5),
+            listOf("zlib.bz", "librella.tw", "lexlib.tw", "lexlib.fi", "bookabooki.fi", "librella.fi", "bookabooki.tw"),
+            DomainPolicy.DEFAULT_PROBE_HOSTS.take(7),
         )
-        assertTrue(DomainPolicy.isBuiltIn("zlib.re"))
+        assertEquals(DomainPolicy.DEFAULT_PROBE_HOSTS.distinct(), DomainPolicy.DEFAULT_PROBE_HOSTS)
+        // DiamWall-protected hosts come last (ADR-066/138).
+        assertEquals(
+            listOf("z-library.im", "z-lib.sk", "z-library.sk", "1lib.sk"),
+            DomainPolicy.DEFAULT_PROBE_HOSTS.takeLast(4),
+        )
+        assertTrue(DomainPolicy.isBuiltIn("librella.tw"))
+        assertTrue(DomainPolicy.isBuiltIn("z-lib.fo"))
+        assertTrue(DomainPolicy.isBuiltIn("z-library.hn"))
+        assertTrue(DomainPolicy.isBuiltIn("z-lib.bz"))
+        assertTrue(DomainPolicy.isBuiltIn("library-access.sk"))
+        assertTrue(DomainPolicy.isBuiltIn("japanese-books.sk"))
         assertTrue(DomainPolicy.isBuiltIn("z101.by"))
         assertTrue(DomainPolicy.isBuiltIn("z-library.gy"))
-        assertTrue(DomainPolicy.isAllowed("www.zlib.re"))
+        assertTrue(DomainPolicy.isAllowed("www.librella.tw"))
         assertTrue(DomainPolicy.isAllowed("zh.z101.by"))
-        assertFalse(DomainPolicy.isAllowed("zlib.re.evil.test"))
+        assertFalse(DomainPolicy.isAllowed("librella.tw.evil.test"))
         assertFalse(DomainPolicy.isAllowed("z101.by.evil.test"))
+        // Removed dead/expired hosts and known scam hosts must not be allowed (ADR-138).
+        listOf("z-lib.fm", "zlib.re", "ireadhuang.sbs", "adsblaze.com", "z-library.biz", "zlib.li").forEach { removed ->
+            assertFalse(DomainPolicy.isBuiltIn(removed), "should not be built-in: $removed")
+            assertFalse(DomainPolicy.isAllowed(removed), "should not be allowed: $removed")
+        }
         assertTrue(DomainPolicy.DEFAULT_PROBE_HOSTS.all { DomainPolicy.isBuiltIn(it) })
         assertEquals(DomainPolicy.BUILT_IN_SUFFIXES.toSet(), DomainPolicy.DEFAULT_PROBE_HOSTS.toSet())
     }
@@ -40,7 +54,7 @@ class DomainPolicyTest {
     @Test
     fun `community catalog entries are directly allowed by exact host only`() {
         val community = DomainPolicy.COMMUNITY_MIRROR_HOSTS
-        assertEquals(34, community.size)
+        assertEquals(32, community.size)
         assertEquals(community.distinct(), community)
         assertTrue(community.all { it == DomainPolicy.normalizeHostInput(it) })
         assertTrue(community.all(DomainPolicy::isCatalogHost))

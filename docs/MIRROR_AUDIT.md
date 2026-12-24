@@ -1,6 +1,62 @@
 # 镜像检查记录
 
-检查日期为 2026-11-26。当前内置目录共 51 个主机，直接按「官方镜像」17 个与「社区镜像」34 个展示，见 ADR-107。社区首次使用需确认精确主机授权；匿名体检不授信，撤销授权后仍保留内置卡片。
+## 2026-12-24 全量双路复测与扩充（ADR-138）
+
+本次审计覆盖原有全部 **51** 个内置域名（17 官方 + 34 社区）与 **44** 个新增候选（来自一方官方 `GET https://zlib.bz/eapi/info/domains/singlelogin`、Lib-Talk 官方访问说明及 `open-slum.org`），在 Windows 严格 SChannel TLS 校验证书（不跳过证书）下分别经 VPN 代理与 `--noproxy '*'` 直连发起无凭据 `GET /eapi/info/domains` 探测；全部拟新增官方域名另行验证 `GET /eapi/book/most-popular` 返回 HTTP 200、`success:1` 与 100 本全球书目。
+
+更新后内置目录为 **66 个镜像：34 个官方 + 32 个社区**（其中 7 个官方与 24 个社区支持免 VPN 直连）。
+
+### 移除的 4 个不可用旧域
+
+| 主机 | 原分组 | VPN 实测 | 直连实测 | 移除原因 |
+|---|---|---|---|---|
+| `z-lib.fm` | 官方 | TLS 证书过期（`SEC_E_CERT_EXPIRED`，2026-11-12 过期） | 超时 | 证书已过期超过一月 |
+| `zlib.re` | 官方 | `301 → https://z-lib.by/`（剥离路径） | `302 → https://zh.fuckanthropic.ru/` / 超时 | 已被官方下线（不再出现在 `/eapi/info/domains/singlelogin`） |
+| `ireadhuang.sbs` | 社区 | TLS 握手失败（`curl 35`） | DNS NXDOMAIN（`curl 6`） | 双路彻底失效 |
+| `adsblaze.com` | 社区 | 超时 | HTTP 200 Caddy HTML 非 EAPI 站点 | 已不再承载 Z-Library EAPI |
+
+### 新增的 19 个已验证一方官方域名
+
+全部 19 个域名来源自官方 `https://zlib.bz/eapi/info/domains/singlelogin` 或官方公告（Lib-Talk / `open-slum.org`），严格 TLS 下 `/eapi/info/domains` 与 `/eapi/book/most-popular`（100 本书目）均返回 HTTP 200 `success:1`：
+
+| 主机 | 类型 | VPN RTT | 直连 RTT | 备注 |
+|---|---|---|---|---|
+| `librella.tw` | 官方（双路） | 2025ms | 1535ms | 直连 + VPN 均可用 |
+| `lexlib.tw` | 官方（双路） | 2801ms | 1647ms | 直连 + VPN 均可用 |
+| `lexlib.fi` | 官方（双路） | 1988ms | 1787ms | 直连 + VPN 均可用 |
+| `bookabooki.fi` | 官方（双路） | 3123ms | 2164ms | 直连 + VPN 均可用 |
+| `librella.fi` | 官方（双路） | 3053ms | 2180ms | 直连 + VPN 均可用 |
+| `bookabooki.tw` | 官方（双路） | 2588ms | 2377ms | 直连 + VPN 均可用 |
+| `japanese-books.sk` | 官方区域入口 | 1471ms | 超时 | 返回完整全球 EAPI 书目 |
+| `urdu-books.sk` | 官方区域入口 | 1475ms | 超时 | 返回完整全球 EAPI 书目 |
+| `thai-books.sk` | 官方区域入口 | 1499ms | 超时 | 返回完整全球 EAPI 书目 |
+| `frenchbooks.sk` | 官方区域入口 | 1523ms | 超时 | 返回完整全球 EAPI 书目 |
+| `german-books.sk` | 官方区域入口 | 1659ms | 超时 | 返回完整全球 EAPI 书目 |
+| `spanish-books.sk` | 官方区域入口 | 1710ms | 超时 | 返回完整全球 EAPI 书目 |
+| `italian-books.sk` | 官方区域入口 | 1716ms | 超时 | 返回完整全球 EAPI 书目 |
+| `portuguese-books.sk` | 官方区域入口 | 1742ms | 超时 | 返回完整全球 EAPI 书目 |
+| `czechbooks.sk` | 官方区域入口 | 1769ms | 超时 | 返回完整全球 EAPI 书目 |
+| `z-lib.fo` | 官方 | 2320ms | 超时 | 官方 `singlelogin` 列表 |
+| `z-library.hn` | 官方 | 2545ms | 超时 | 官方 `singlelogin` 列表 |
+| `z-lib.bz` | 官方 | 2835ms | 超时 | 官方 `singlelogin` 列表（`support@z-lib.bz`） |
+| `library-access.sk` | 官方 | 2941ms | 超时 | 官方 Lib-Talk / `open-slum.org` |
+
+### 明确排除的候选
+
+- **安全红线排除**：`z-library.biz`、`zlib.li` / `en.zlib.li` 在 `r/zlibrary` 社区存在钓鱼／诈骗告警，即便能透传 EAPI JSON 也**绝不纳入 allowlist**。
+- **仅 DiamWall 拦截不重复新增**：`z-lib.do`（513）、`z-library.la`（517）、`go-to-library.sk`（517）、`proxy.zlibraryproxies.workers.dev`（517）。
+- **失效／非 EAPI／停放**：`zlib.tw`（301/302）、`zliq.online`（HTML）、`singlelogin.re` / `z-library.se`（停放跳转）、`z-lib.gs` / `z-library.rs`（TLS 失败）、`z-library.do`（超时）、`1lib.to` / `1lib.domains`（HTML）、`z-lib.cc`（403）及 2026-11-26 排除的 7 个 `zlibx` 失效域（复测仍全部失效）。
+
+### 保留的原内置域名复测摘要
+
+- **保留 15 个原有官方域**：`zlib.bz`（双路：VPN 1161ms / 直连 1060ms）、`z-lib.by`、`z-library.ec`、`z-library.website`、`z101.by`、`z-lib.gl`、`z-library.gy`、`articles.sk`、`article.sk`、`z-lib.gd`、`z-library.qa`（VPN 均 EAPI 200），以及 4 个活跃 DiamWall 官方域 `z-library.im`、`z-lib.sk`、`z-library.sk`、`1lib.sk`（保留在默认探测末尾供 ADR-108/110 手动验证）。
+- **保留 32 个社区镜像**：除移除 `ireadhuang.sbs` 与 `adsblaze.com` 外，其余 32 个均在本次复测中至少一路返回有效 EAPI HTTP 200 JSON（其中 24 个在直连无 VPN 下亦返回有效 EAPI JSON，含复测确认双路 200 的 `interflow.ch`）。
+
+---
+
+## 2026-11-26 历史初查记录（ADR-107）
+
+初查日期为 2026-11-26。当时内置目录共 51 个主机，按「官方镜像」17 个与「社区镜像」34 个展示（后由 ADR-111 与 ADR-138 更新）。
 
 ## 来源与方法
 

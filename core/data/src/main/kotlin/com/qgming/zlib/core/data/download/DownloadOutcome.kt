@@ -22,9 +22,17 @@ internal object DownloadCodes {
 }
 
 internal sealed interface DownloadOutcome {
-    data class Completed(val publication: PendingDownloadPublication) : DownloadOutcome {
+    data class Completed(
+        val publication: PendingDownloadPublication,
+        val averageBytesPerSecond: Long? = null,
+    ) : DownloadOutcome {
         val uri: String get() = requireNotNull(publication.targetUri)
         val totalBytes: Long get() = publication.totalBytes
     }
-    data class Failed(val error: AppError, val code: String) : DownloadOutcome
+    data class Failed(
+        val error: AppError,
+        val code: String,
+        val slowTransfer: Boolean = false,
+        val bytesPerSecond: Long? = null,
+    ) : DownloadOutcome
 }

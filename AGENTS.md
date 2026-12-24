@@ -18,7 +18,7 @@
 `芝士读书`（项目名 `Zlib`）是一个面向 Android、供自己和朋友使用的 **Z-Library 非官方客户端**。它用 Kotlin 重写 `heartleo/zlib` CLI 的 EAPI 行为，不是把 Go 程序打包进 APK，也不调用任何“官方 API”。中文显示名以 ADR-053 为准；包名、签名及内部数据标识保持不变。
 
 - 平台：Android，`minSdk 33`，`targetSdk 37`，`compileSdk 37.2`
-- UI：Kotlin + Jetpack Compose + Miuix `0.9.5-rc01`（全应用 Glass 风格优先，见 ADR-116）
+- UI：Kotlin + Jetpack Compose + Miuix `0.9.5-rc06`（全应用 Glass 风格优先，见 ADR-116/132）
 - 数据：Z-Library 移动端 EAPI；书单与图书评论使用已记录的 PAPI 接口（非公开契约，随时可能变）
 - 分发：`https://github.com/qgming/zlib-app` 的 GitHub Releases 侧载 APK；不上 Google Play
 - 许可证：MIT + `NOTICE` 归属声明
@@ -35,10 +35,10 @@
 |---|---|
 | JDK | 21 |
 | Gradle | 9.9.2 |
-| AGP | 9.5.2 |
-| Kotlin / Compose compiler | 2.4.21 |
-| Compose（Miuix 传递） | 1.13.0-rc01 |
-| Miuix | 0.9.5-rc01 |
+| AGP | 9.5.3 |
+| Kotlin / Compose compiler | 2.5.0 |
+| Compose（Miuix 传递） | 1.13.0 |
+| Miuix | 0.9.5-rc06 |
 | compileSdk | 37.2 |
 | build-tools | 37.0.0 |
 | targetSdk | 37 |
@@ -90,19 +90,22 @@ ADR-108/109/110 另允许被标记为人机验证的可信域名打开非导出�
 
 ### 3.2 域名 allowlist
 
-只允许 HTTPS，且 host 属于以下官方后缀（含子域）、内置 34 个社区镜像精确主机或用户显式添加的精确镜像：
+只允许 HTTPS，且 host 属于以下 34 个官方后缀（含子域）、内置 32 个社区镜像精确主机或用户显式添加的精确镜像（ADR-138）：
 
 ```
-1lib.sk, article.sk, articles.sk, z-lib.by, z-lib.fm, z-lib.gd, z-lib.gl,
-z-lib.sk, z-library.ec, z-library.gy, z-library.im, z-library.qa, z-library.sk,
-z-library.website, z101.by, zlib.bz, zlib.re
+1lib.sk, article.sk, articles.sk, bookabooki.fi, bookabooki.tw, czechbooks.sk,
+frenchbooks.sk, german-books.sk, italian-books.sk, japanese-books.sk, lexlib.fi,
+lexlib.tw, library-access.sk, librella.fi, librella.tw, portuguese-books.sk,
+spanish-books.sk, thai-books.sk, urdu-books.sk, z-lib.by, z-lib.bz, z-lib.fo,
+z-lib.gd, z-lib.gl, z-lib.sk, z-library.ec, z-library.gy, z-library.hn,
+z-library.im, z-library.qa, z-library.sk, z-library.website, z101.by, zlib.bz
 ```
 
 - 禁止 `http://`、端口、路径、查询串、userinfo、IP、单标签主机。
 - 内置社区镜像与用户镜像均只信任精确 host，不扩展到子域。
-- 每次启动（完成下载目录配置后）先验证上次使用的有效允许域名：健康则直接复用并进入；锁定域不可用则停在恢复页；未锁定且上次域不可用时并发探测其余允许镜像，首个健康镜像返回即立即选中并进入，随后在后台执行一次性剩余镜像全量探测收集延迟并优化排序权重，不切换当前已健康的活跃域，也不常驻轮询（ADR-111/115）。体检记录每次往返延迟（`latencyMs`），健康镜像优先按实测延迟升序排序与自动选路，非健康项保留原分组顺序。
+- 每次启动（完成下载目录配置后）先验证上次使用的有效允许域名：健康则直接复用并进入；锁定域不可用则停在恢复页；未锁定且上次域不可用时并发探测其余允许镜像，首个健康镜像返回即立即选中并进入。进入主壳后在后台执行一次性剩余镜像探测以收集延迟与排序权重，不常驻轮询；开启自动切换（未锁定域名）时，若后台探测到显著更快的健康允许镜像会实时切换，整轮结束后收敛到实测最快的健康允许镜像并同步更新会话域（保留 Cookie）；已锁定或手动操作期间绝不自动切换（ADR-111/115/138）。体检记录每次往返延迟（`latencyMs`），健康镜像优先按实测延迟升序排序与自动选路，非健康项保留原分组顺序。
 - ADR-102：体检可以匿名探测跳转目标的标准 HTTPS `/eapi/info/domains`，但域名家族的自报结果只说明接口兼容。已允许的目标可作为切换候选；其它未知发现域必须经用户明确添加，不能因体检通过或旧版曾锁定就接收 Cookie／remix 凭据或密码。
-- ADR-107/111：域名管理直接内置 17 个官方与 34 个社区镜像，两组卡片均可直接体检、选择并参与启动／自动恢复与自动切换，无需首次二次授权确认或撤销授权；社区镜像按精确主机纳入 allowlist、不扩充可信后缀，来源及双线路复测见 `docs/MIRROR_AUDIT.md`。健康域名卡片展示实测延迟，用户手动添加的自定义域名保持精确主机校验与独立删除管理。
+- ADR-107/111/138：域名管理直接内置 34 个官方与 32 个社区镜像（共 66 个），两组卡片均可直接体检、选择并参与启动／自动恢复与自动切换，无需首次二次授权确认或撤销授权；社区镜像按精确主机纳入 allowlist、不扩充可信后缀，来源及双线路复测见 `docs/MIRROR_AUDIT.md`。健康域名卡片展示实测延迟，用户手动添加的自定义域名保持精确主机校验与独立删除管理。
 - DiamWall／防壁垒域名命中挑战页（如 `307` 自重定向 + `Server: DiamWall` + `Set-Cookie: __diamwall=…` 或其他网页验证）时，体检按 `DIAMWALL` / `CHALLENGED` 呈现。用户可点击进入 ADR-108/110 的隔离网页验证；验证失败不改变当前选择，不自动切换为当前域名。
 
 ### 3.3 凭据
@@ -295,8 +298,8 @@ feature/settings/          域名、目录、主题、关于、真实发布日�
 
 ## 12. 已知风险
 
-- Miuix `0.9.5-rc01` 是预览候选版本，API 可能在下个版本微调；升级前先看 release notes。
-- Compose `1.13.0-rc01` 是 RC；不要同时引入要求稳定 Compose 的第三方库。
+- Miuix `0.9.5-rc06` 是预览候选版本，API 可能在下个版本微调；升级前先看 release notes。
+- Compose `1.13.0` 由 Miuix 传递确定；不要同时引入不兼容版本的 Compose 第三方库。
 - Hilt/KSP 已通过当前工具链构建；后续升级仍须独立验证，不混用第二套 DI。
 - 阿里云镜像可能缺 beta03；构建失败先查仓库解析，不要改版本碰运气。
 - Z-Library 域名/风控会变；任何“永久可用”的假设都是错的。

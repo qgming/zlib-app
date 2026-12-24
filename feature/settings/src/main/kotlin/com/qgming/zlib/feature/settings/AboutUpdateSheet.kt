@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -15,8 +16,8 @@ import com.qgming.zlib.core.data.update.UpdateDownloadPhase
 import com.qgming.zlib.core.data.update.UpdateDownloadState
 import com.qgming.zlib.core.designsystem.ZlibAboutText
 import com.qgming.zlib.core.designsystem.ZlibAboutLink
-import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibLoadingStatus
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibUpdateActions
 import com.qgming.zlib.core.designsystem.ZlibUpdateProgress
 import com.qgming.zlib.core.model.UpdateCheckResult
@@ -34,9 +35,17 @@ internal fun AboutUpdateSheet(
     onInstall: () -> Unit,
     onOpenReleases: () -> Unit,
 ) {
-    ZlibGlassBottomSheet(state.visible, stringResource(R.string.about_check_update), onDismiss) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ZlibScrollableGlassBottomSheet(state.visible, stringResource(R.string.about_check_update), onDismiss) { sheetPadding ->
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = sheetPadding.calculateTopPadding(), bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 if (state.checking) ZlibLoadingStatus(stringResource(R.string.about_update_checking))
                 if (state.failure != null) {
                     ZlibAboutText(stringResource(R.string.about_update_failed), stringResource(R.string.about_update_response_error))
@@ -72,27 +81,32 @@ internal fun AboutUpdateSheet(
                 }
                 if (transfer.phase == UpdateDownloadPhase.Ready) ZlibAboutText(stringResource(R.string.about_update_downloaded), stringResource(R.string.about_update_saved))
             }
-            if (transfer.busy) ZlibUpdateProgress(transfer.written, transfer.total, when (transfer.phase) {
-                UpdateDownloadPhase.Verifying -> stringResource(R.string.about_update_verifying)
-                UpdateDownloadPhase.Saving -> stringResource(R.string.about_update_saving)
-                else -> stringResource(R.string.about_update_progress, transfer.written / 1048576.0, transfer.total / 1048576.0, if (transfer.total > 0) (transfer.written * 100 / transfer.total).toInt() else 0)
-            })
-            val available = state.result is UpdateCheckResult.Available
-            val action = when {
-                transfer.phase == UpdateDownloadPhase.Ready -> stringResource(R.string.about_update_install)
-                transfer.failure == UpdateDownloadFailure.Directory -> stringResource(R.string.about_update_select_directory)
-                transfer.busy -> stringResource(R.string.about_update_downloading)
-                state.failure != null -> stringResource(R.string.about_retry)
-                transfer.failure != null -> stringResource(R.string.about_retry)
-                available -> stringResource(R.string.about_update_now)
-                else -> null
-            }
-            ZlibUpdateActions(stringResource(R.string.about_cancel), action, !transfer.busy, onCancel) {
-                when {
-                    transfer.phase == UpdateDownloadPhase.Ready -> onInstall()
-                    transfer.failure == UpdateDownloadFailure.Directory -> onDirectory()
-                    state.failure != null -> onRetry()
-                    else -> onDownload()
+            Column(
+                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = sheetPadding.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (transfer.busy) ZlibUpdateProgress(transfer.written, transfer.total, when (transfer.phase) {
+                    UpdateDownloadPhase.Verifying -> stringResource(R.string.about_update_verifying)
+                    UpdateDownloadPhase.Saving -> stringResource(R.string.about_update_saving)
+                    else -> stringResource(R.string.about_update_progress, transfer.written / 1048576.0, transfer.total / 1048576.0, if (transfer.total > 0) (transfer.written * 100 / transfer.total).toInt() else 0)
+                })
+                val available = state.result is UpdateCheckResult.Available
+                val action = when {
+                    transfer.phase == UpdateDownloadPhase.Ready -> stringResource(R.string.about_update_install)
+                    transfer.failure == UpdateDownloadFailure.Directory -> stringResource(R.string.about_update_select_directory)
+                    transfer.busy -> stringResource(R.string.about_update_downloading)
+                    state.failure != null -> stringResource(R.string.about_retry)
+                    transfer.failure != null -> stringResource(R.string.about_retry)
+                    available -> stringResource(R.string.about_update_now)
+                    else -> null
+                }
+                ZlibUpdateActions(stringResource(R.string.about_cancel), action, !transfer.busy, onCancel) {
+                    when {
+                        transfer.phase == UpdateDownloadPhase.Ready -> onInstall()
+                        transfer.failure == UpdateDownloadFailure.Directory -> onDirectory()
+                        state.failure != null -> onRetry()
+                        else -> onDownload()
+                    }
                 }
             }
         }

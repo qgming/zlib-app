@@ -1,12 +1,12 @@
 [versions]
-agp = "9.5.2"
-kotlin = "2.4.21"
-miuix = "0.9.5-rc01"
-activityCompose = "1.13.0"
+agp = "9.5.3"
+kotlin = "2.5.0"
+miuix = "0.9.5-rc06"
+activityCompose = "1.13.1"
 lifecycle = "2.11.0"
 coreKtx = "1.19.1"
-ksp = "2.3.12"
-hilt = "2.60.1"
+ksp = "2.3.16"
+hilt = "2.61"
 hiltNavigationCompose = "1.4.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
@@ -18,13 +18,12 @@ documentfile = "1.1.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 # UI tests must use the exact Compose version supplied by Miuix.
-composeTest = "1.13.0-rc01"
+composeTest = "1.13.0"
 
 [libraries]
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons", version.ref = "miuix" }
-miuix-glass-icons = { module = "top.yukonga.miuix.kmp:miuix-glass-icons", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 miuix-material = { module = "top.yukonga.miuix.kmp:miuix-material", version.ref = "miuix" }
 miuix-squircle = { module = "top.yukonga.miuix.kmp:miuix-squircle", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }

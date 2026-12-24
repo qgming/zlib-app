@@ -23,9 +23,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -64,7 +61,7 @@ fun ZlibBooklistChoice(
                 membership.isMember -> {
                     val tint = MiuixTheme.colorScheme.primary
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(MiuixIcons.Glass.Normal.Ok, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+                        Icon(ZlibIcons.Ok, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
                         Text(stringResource(TextR.string.text_booklist_already_contains_book), style = MiuixTheme.textStyles.footnote1, color = tint)
                     }
                 }
@@ -77,7 +74,7 @@ fun ZlibBooklistChoice(
 fun ZlibNewBooklistAction(enabled: Boolean, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(MiuixIcons.Glass.Normal.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(ZlibIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(stringResource(TextR.string.text_create_booklist))
         }
     }

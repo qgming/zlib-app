@@ -42,7 +42,15 @@ class DomainRepository @Inject constructor(
     private val sessionManager: SessionManager,
     private val registry: AllowedHostRegistry,
     private val dispatchers: AppDispatchers,
+    private val mirrorHealth: MirrorDownloadHealth,
 ) {
+    constructor(
+        probe: DomainProbe,
+        settingsStore: SettingsStore,
+        sessionManager: SessionManager,
+        registry: AllowedHostRegistry,
+        dispatchers: AppDispatchers,
+    ) : this(probe, settingsStore, sessionManager, registry, dispatchers, MirrorDownloadHealth())
     private val _checks = MutableStateFlow<List<DomainCheck>>(emptyList())
     val checks: StateFlow<List<DomainCheck>> = _checks.asStateFlow()
 
@@ -168,9 +176,10 @@ class DomainRepository @Inject constructor(
     }
 
     /**
-     * One-shot background probe of hosts not yet checked during startup. Populates latencies and
-     * ranking weights for future selections without blocking entry or switching away from the
-     * active healthy host.
+     * One-shot background probe of hosts not yet checked during startup (ADR-138). Populates
+     * latencies and ranking weights without blocking entry, and switches to a faster healthy
+     * allowed mirror when auto-switch is enabled (`lockedHost == null`), strictly respecting user
+     * lock (ADR-052), allowlist rules (ADR-102), and concurrent manual actions (`mutationEpoch`).
      */
     suspend fun probeRemainingForRankingInBackground() {
         val myJob = currentCoroutineContext()[Job]
@@ -185,16 +194,30 @@ class DomainRepository @Inject constructor(
                 }
                 val currentChecks = _checks.value.associateBy { it.host }
                 val active = currentHostOrNull()
-                val candidates = probeHosts(currentSettings(), includeCommunity = true).filter { host ->
-                    val existing = currentChecks[host]
-                    existing == null || existing.status == DomainStatus.UNKNOWN
-                }
+                val candidates = backgroundCandidateHostsLocked(currentChecks)
                 candidates to (active != null)
             }
             if (hosts.isEmpty() || !alreadyHealthy) return
 
             val results = withContext(dispatchers.io) {
-                probe.probeAll(hosts, concurrency = STARTUP_PROBE_CONCURRENCY)
+                probe.probeAll(
+                    hosts = hosts,
+                    concurrency = STARTUP_PROBE_CONCURRENCY,
+                    onEach = { check ->
+                        if (mutationEpoch.get() != epoch) return@probeAll
+                        mutex.withLock {
+                            if (mutationEpoch.get() != epoch) return@withLock
+                            val grouped = groupCheck(check)
+                            val existing = _checks.value.firstOrNull { it.host == grouped.host }
+                            if (existing == null || existing.checkedAtMillis <= grouped.checkedAtMillis) {
+                                publishChecks(listOf(grouped), _checks.value)
+                            }
+                            if (currentSettings().lockedHost == null) {
+                                maybeLiveSwitchToFasterLocked(grouped)
+                            }
+                        }
+                    },
+                )
             }
             if (mutationEpoch.get() != epoch) return
 
@@ -219,11 +242,30 @@ class DomainRepository @Inject constructor(
                     publishChecks(safeUpdates, _checks.value)
                     persistHostLatencies(safeUpdates)
                 }
+                if (currentSettings().lockedHost == null) {
+                    applyBestHost(_checks.value)
+                }
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } finally {
             if (backgroundRankingJob === myJob) backgroundRankingJob = null
+        }
+    }
+
+    private suspend fun maybeLiveSwitchToFasterLocked(check: DomainCheck) {
+        val usable = usableHostOf(check) ?: return
+        val current = currentHostOrNull()
+        if (usable == current) return
+        val candidateMs = mirrorHealth.effectiveLatencyMs(usable, check.latencyMs) ?: return
+        val currentCheck = current?.let { host -> _checks.value.firstOrNull { usableHostOf(it) == host } }
+        val currentMs = if (current != null && currentCheck != null) {
+            mirrorHealth.effectiveLatencyMs(current, currentCheck.latencyMs)
+        } else {
+            null
+        }
+        if (currentMs == null || candidateMs + BACKGROUND_LIVE_SWITCH_MARGIN_MS < currentMs) {
+            applyHost(usable, lockHost = null)
         }
     }
 
@@ -349,6 +391,91 @@ class DomainRepository @Inject constructor(
         applyHost(normalized)
     }
 
+    /**
+     * Returns true when automatic mirror rotation is allowed (not locked by the user) and there is
+     * at least one allowed mirror not yet tried in [exclude].
+     */
+    fun canAutoSwitchForDownload(exclude: Set<String>): Boolean {
+        val settings = _settings.value
+        if (settings.lockedHost != null) return false
+        return probeHosts(settings, includeCommunity = false).any { it !in exclude }
+    }
+
+    /**
+     * Switches to an alternative healthy allowed mirror when a download is slow, stalled, or
+     * blocked on the current mirror. Never auto-switches when the user has locked a domain
+     * (ADR-052) and never selects unapproved hosts (ADR-102).
+     */
+    suspend fun switchToAlternativeHealthyHost(exclude: Set<String>): String? {
+        cancelBackgroundRanking()
+        return mutex.withLock {
+            withContext(dispatchers.io) {
+                if (currentSettings().lockedHost != null) return@withContext null
+
+                val knownBest = _checks.value
+                    .mapNotNull { check ->
+                        val usable = usableHostOf(check) ?: return@mapNotNull null
+                        if (usable in exclude || mirrorHealth.isPenalized(usable)) return@mapNotNull null
+                        usable to check
+                    }
+                    .sortedWith(
+                        compareBy<Pair<String, DomainCheck>>(
+                            { mirrorHealth.effectiveLatencyMs(it.first, it.second.latencyMs) ?: Long.MAX_VALUE },
+                            { hostOrder(it.second.host) },
+                        ),
+                    )
+                    .firstOrNull()
+                    ?.first
+                if (knownBest != null) {
+                    applyHost(knownBest, lockHost = null)
+                    return@withContext knownBest
+                }
+
+                val now = System.currentTimeMillis()
+                val checksByHost = _checks.value.associateBy { it.host }
+                val candidates = startupCandidateHostsLocked(exclude = null)
+                    .filterNot { host ->
+                        if (host in exclude || mirrorHealth.isPenalized(host)) return@filterNot true
+                        val existing = checksByHost[host]
+                        existing != null &&
+                            !existing.healthy &&
+                            existing.status != DomainStatus.UNKNOWN &&
+                            now - existing.checkedAtMillis < FAILED_CHECK_COOLDOWN_MS
+                    }
+                    .take(DOWNLOAD_FAILOVER_PROBE_LIMIT)
+                if (candidates.isEmpty()) return@withContext null
+
+                val previous = _checks.value
+                val collected = Collections.synchronizedList(mutableListOf<DomainCheck>())
+                val winner = probe.probeFirstUsable(
+                    hosts = candidates,
+                    concurrency = DOWNLOAD_FAILOVER_PROBE_CONCURRENCY,
+                    isUsable = { check ->
+                        usableHostOf(check)?.let { usable ->
+                            usable !in exclude && !mirrorHealth.isPenalized(usable)
+                        } == true
+                    },
+                    onEach = { collected.add(it) },
+                )
+                val finished = synchronized(collected) { collected.toList() }
+                if (finished.isNotEmpty()) {
+                    val discovered = discoveryTargets(finished)
+                    if (discovered.isNotEmpty()) {
+                        persistDiscovered(currentSettings().discoveredHosts + discovered)
+                    }
+                    val annotated = annotate(finished, finished.mapNotNull { it.redirectTarget }.toSet())
+                    publishChecks(annotated, previous)
+                    persistHostLatencies(annotated)
+                }
+                val usable = winner?.let(::usableHostOf)?.takeIf { it !in exclude }
+                if (usable != null) {
+                    applyHost(usable, lockHost = null)
+                }
+                usable
+            }
+        }
+    }
+
     private suspend fun probeInternal(
         switchToBest: Boolean,
         includeCommunity: Boolean = true,
@@ -394,7 +521,7 @@ class DomainRepository @Inject constructor(
             .mapNotNull { check -> usableHostOf(check)?.let { host -> host to check } }
             .sortedWith(
                 compareBy<Pair<String, DomainCheck>>(
-                    { it.second.latencyMs ?: Long.MAX_VALUE },
+                    { mirrorHealth.effectiveLatencyMs(it.first, it.second.latencyMs) ?: Long.MAX_VALUE },
                     { hostOrder(it.second.host) },
                 ),
             )
@@ -402,8 +529,8 @@ class DomainRepository @Inject constructor(
         val current = currentHostOrNull()
         val currentEntry = rankedUsable.firstOrNull { it.first == current }
         if (currentEntry != null) {
-            val currentLatency = currentEntry.second.latencyMs
-            val fastestLatency = fastest.second.latencyMs
+            val currentLatency = mirrorHealth.effectiveLatencyMs(currentEntry.first, currentEntry.second.latencyMs)
+            val fastestLatency = mirrorHealth.effectiveLatencyMs(fastest.first, fastest.second.latencyMs)
             if (currentLatency == null || fastestLatency == null || currentLatency <= fastestLatency) return
         }
         applyHost(fastest.first)
@@ -602,26 +729,40 @@ class DomainRepository @Inject constructor(
 
     private fun startupCandidateHostsLocked(exclude: String?): List<String> {
         val settings = currentSettings()
-        val previousByHost = _checks.value.associateBy { it.host }
-        val persistedLatencies = settings.hostLatenciesMs
         val candidates = probeHosts(settings, includeCommunity = false)
             .filterNot { it == exclude }
-        return candidates.sortedWith(
-            compareBy<String>(
-                { host ->
-                    val check = previousByHost[host]
-                    val latency = if (check != null && check.healthy) check.latencyMs else persistedLatencies[host]
-                    if (latency != null) 0 else 1
-                },
-                { host ->
-                    val check = previousByHost[host]
-                    val latency = if (check != null && check.healthy) check.latencyMs else persistedLatencies[host]
-                    latency ?: Long.MAX_VALUE
-                },
-                { hostOrder(it) },
-            ),
-        )
+        return sortCandidatesBySpeedLocked(candidates, _checks.value.associateBy { it.host }, settings.hostLatenciesMs)
     }
+
+    private fun backgroundCandidateHostsLocked(currentChecks: Map<String, DomainCheck>): List<String> {
+        val settings = currentSettings()
+        val remaining = probeHosts(settings, includeCommunity = true).filter { host ->
+            val existing = currentChecks[host]
+            existing == null || existing.status == DomainStatus.UNKNOWN
+        }
+        return sortCandidatesBySpeedLocked(remaining, currentChecks, settings.hostLatenciesMs)
+    }
+
+    private fun sortCandidatesBySpeedLocked(
+        candidates: List<String>,
+        previousByHost: Map<String, DomainCheck>,
+        persistedLatencies: Map<String, Long>,
+    ): List<String> = candidates.sortedWith(
+        compareBy<String>(
+            { host -> if (mirrorHealth.isPenalized(host)) 1 else 0 },
+            { host ->
+                val check = previousByHost[host]
+                val latency = if (check != null && check.healthy) check.latencyMs else persistedLatencies[host]
+                if (latency != null) 0 else 1
+            },
+            { host ->
+                val check = previousByHost[host]
+                val latency = if (check != null && check.healthy) check.latencyMs else persistedLatencies[host]
+                mirrorHealth.effectiveLatencyMs(host, latency) ?: Long.MAX_VALUE
+            },
+            { hostOrder(it) },
+        ),
+    )
 
     private fun hostOrder(host: String): Int {
         val defaults = DomainPolicy.DEFAULT_PROBE_HOSTS
@@ -638,5 +779,9 @@ class DomainRepository @Inject constructor(
 
     private companion object {
         const val STARTUP_PROBE_CONCURRENCY = 8
+        const val BACKGROUND_LIVE_SWITCH_MARGIN_MS = 150L
+        const val DOWNLOAD_FAILOVER_PROBE_CONCURRENCY = 6
+        const val DOWNLOAD_FAILOVER_PROBE_LIMIT = 12
+        const val FAILED_CHECK_COOLDOWN_MS = 5L * 60_000L
     }
 }

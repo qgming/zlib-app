@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibLoginForm
 import com.qgming.zlib.core.designsystem.ZlibMenuAction
 import com.qgming.zlib.core.designsystem.ZlibPage
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibToastHost
 import com.qgming.zlib.core.designsystem.ZlibStateCard
 
@@ -90,12 +92,19 @@ fun AccountScreen(
             confirmLabel = stringResource(TextR.string.text_enable), onDismiss = { confirmAutoSwitch = false },
             onConfirm = { viewModel.setAutoSwitch(true); confirmAutoSwitch = false },
         )
-        ZlibGlassBottomSheet(
+        ZlibScrollableGlassBottomSheet(
             show = form.visible && !domainState.showDomainPicker,
             title = stringResource(TextR.string.text_add_account),
             onDismiss = viewModel::dismissAdd,
-        ) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ) { sheetPadding ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(sheetPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 ZlibCurrentDomainCard(domainState.domain, enabled = domainControlsEnabled, onChange = domainViewModel::showDomains)
                 ZlibLoginForm(
                     useCookie = form.useCookie, email = form.email, password = form.password,

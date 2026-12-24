@@ -28,6 +28,8 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -131,12 +133,17 @@ class EapiClient(
         }
     }
 
-    suspend fun searchFilterOptions(): AppResult<SearchFilterOptions> {
-        val languages = execute("/eapi/info/languages", null, session = null, isGet = true)
-        if (languages is AppResult.Failure) return languages
-        val extensions = execute("/eapi/info/extensions", null, session = null, isGet = true)
-        if (extensions is AppResult.Failure) return extensions
-        return (languages as AppResult.Success).mapCatching { response ->
+    suspend fun searchFilterOptions(): AppResult<SearchFilterOptions> = coroutineScope {
+        val languagesDeferred = async { execute("/eapi/info/languages", null, session = null, isGet = true) }
+        val extensionsDeferred = async { execute("/eapi/info/extensions", null, session = null, isGet = true) }
+        val languages = languagesDeferred.await()
+        if (languages is AppResult.Failure) {
+            extensionsDeferred.cancel()
+            return@coroutineScope languages
+        }
+        val extensions = extensionsDeferred.await()
+        if (extensions is AppResult.Failure) return@coroutineScope extensions
+        (languages as AppResult.Success).mapCatching { response ->
             val languageObject = response.root.obj("languages") ?: throw AppErrorException(AppError.Parse(appText(TextR.string.text_invalid_language_list)))
             val extensionArray = (extensions as AppResult.Success).value.root.array("extensions")
                 ?: throw AppErrorException(AppError.Parse(appText(TextR.string.text_invalid_format_list)))

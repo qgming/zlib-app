@@ -19,8 +19,13 @@ import com.qgming.zlib.core.network.DomainPolicy
 import com.qgming.zlib.core.network.DomainVerificationCookies
 import com.qgming.zlib.core.network.EapiEndpoints
 import com.qgming.zlib.core.network.EapiHeaders
+import com.qgming.zlib.core.network.PreferIpv4Dns
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -60,6 +67,9 @@ class DownloadEngine @Inject constructor(
         .retryOnConnectionFailure(false)
         .build()
     private val fileClient = OkHttpClient.Builder()
+        .dns(PreferIpv4Dns())
+        .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
+        .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
@@ -67,25 +77,34 @@ class DownloadEngine @Inject constructor(
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    @Volatile private var activeCall: Call? = null
+    private val activeCalls: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap())
 
-    fun cancelActiveTransfer() { activeCall?.cancel() }
+    fun cancelActiveTransfer() {
+        activeCalls.toList().forEach(Call::cancel)
+    }
+
+    private fun registerCall(call: Call): () -> Unit {
+        activeCalls.add(call)
+        return { activeCalls.remove(call) }
+    }
 
     internal suspend fun download(
         item: DownloadEntity,
         session: Session? = sessionManager.current(),
+        allowSlowTransferFallback: Boolean = false,
         onProgress: suspend (written: Long, total: Long?) -> Unit,
     ): DownloadOutcome = withContext(dispatchers.io) {
         try {
-            downloadInner(item, session, onProgress)
+            downloadInner(item, session, allowSlowTransferFallback, onProgress)
         } finally {
-            activeCall = null
+            activeCalls.clear()
         }
     }
 
     private suspend fun downloadInner(
         item: DownloadEntity,
         session: Session?,
+        allowSlowTransferFallback: Boolean,
         onProgress: suspend (Long, Long?) -> Unit,
     ): DownloadOutcome {
         coroutineContext.ensureActive()
@@ -140,6 +159,29 @@ class DownloadEngine @Inject constructor(
                     "length=${resp.body.contentLength()} host=${resp.request.url.host}",
             )
             if (resp.code == 416) {
+                val declaredTotal = DownloadRange.parseUnsatisfiableTotal(resp.header("Content-Range"))
+                val statSize = readStatSize(part)?.takeIf { it > 0L }
+                val etagConsistent = resp.header("ETag")?.let { etag ->
+                    representation?.matchesResponse(resp.request.url, etag) == true
+                } ?: true
+                if (etagConsistent && opened.offset > 0L && declaredTotal != null && declaredTotal == opened.offset && statSize == declaredTotal) {
+                    val prefix = readPrefix(part)
+                    if (prefix != null && looksLikeBook(prefix, item.extension)) {
+                        val sha256 = fileSha256(publicationFiles(treeUri).read(partUri), declaredTotal)
+                        if (sha256 != null) {
+                            val suggestedName = DownloadFileNames.finalName(
+                                contentDisposition = resp.header("Content-Disposition"),
+                                urlSegment = resp.request.url.pathSegments.lastOrNull(),
+                                fallback = item.fileName,
+                                extension = item.extension,
+                            )
+                            val targetName = publication.availableName(suggestedName)
+                            val pending = PendingDownloadPublication(item.id, item.createdAt, treeUri, partUri, targetName, declaredTotal, sha256)
+                            journal.update(pending)
+                            return DownloadOutcome.Completed(publication.publish(pending, sourceVerified = true))
+                        }
+                    }
+                }
                 journal.setContinuation(treeUri, item.id, null)
                 return failed(
                     AppError.Server(416, appText(TextR.string.text_the_partial_file_is_no_longer_valid_the_download_will_restart)),
@@ -182,7 +224,7 @@ class DownloadEngine @Inject constructor(
             }
             if (!append) {
                 val prefix = try {
-                    resp.peekBody(8).bytes()
+                    resp.peekBody(SNIFF_BYTES).bytes()
                 } catch (io: IOException) {
                     coroutineContext.ensureActive()
                     return failed(AppError.Network(IOException("Could not read download body")), DownloadCodes.NETWORK)
@@ -212,40 +254,110 @@ class DownloadEngine @Inject constructor(
             onProgress(progressBase, displayTotal)
             if (!append) journal.setContinuation(treeUri, item.id, null)
 
-            val output = try {
-                context.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                return failed(AppError.Storage(t), storageCode(t))
-            } ?: return failed(
-                AppError.Storage(IOException(appText(TextR.string.text_cannot_write_the_temporary_file_check_folder_permissions))),
-                DownloadCodes.STORAGE_PERMISSION,
-            )
-
             var sessionWritten = 0L
             var lastReport = 0L
+            var transferElapsedNanos = 0L
+            val streamDigest = if (!append) MessageDigest.getInstance("SHA-256") else null
+            val segmentedRep = if (!append) {
+                SegmentedDownloader.canAttempt(opened.eapi, resp, expectedTotal, context.cacheDir)
+            } else {
+                null
+            }
+
             try {
-                output.use { sink ->
-                    if (!append && readStatSize(part) == 0L) {
-                        DownloadRepresentation.from(resp.request.url, resp.header("ETag"))?.let {
-                            journal.setContinuation(treeUri, item.id, DownloadContinuation(partUri, it))
+                var usedSegmented = false
+                if (segmentedRep != null && expectedTotal != null) {
+                    val stagingFile = File(context.cacheDir, "dl-stage-${DownloadFileNames.partName(item.id)}")
+                    try {
+                        val startedNanos = System.nanoTime()
+                        usedSegmented = speeds.measure(item.id) { onBytesWritten ->
+                            SegmentedDownloader.download(
+                                client = fileClient,
+                                initialResponse = resp,
+                                representation = segmentedRep,
+                                totalBytes = expectedTotal,
+                                stagingFile = stagingFile,
+                                registerCall = ::registerCall,
+                                cancelInitialCall = { opened.call.cancel() },
+                                onNetworkBytes = { copied ->
+                                    onBytesWritten(copied)
+                                    if (copied - lastReport >= PROGRESS_STEP) {
+                                        lastReport = copied
+                                        onProgress(copied, displayTotal)
+                                    }
+                                },
+                                slowPolicy = if (allowSlowTransferFallback) SlowTransferPolicy() else null,
+                            )
                         }
-                    }
-                    resp.body.byteStream().use { input ->
-                        sessionWritten = speeds.measure(item.id) { onBytesWritten ->
-                            StreamCopy.copy(input, sink, expectedSegment) { copied ->
-                                onBytesWritten(copied)
-                                val written = progressBase + copied
-                                if (written - lastReport >= PROGRESS_STEP) {
-                                    lastReport = written
-                                    onProgress(written, displayTotal)
+                        transferElapsedNanos = (System.nanoTime() - startedNanos).coerceAtLeast(1L)
+                        if (usedSegmented) {
+                            val output = openPartOutput(part, append = false)
+                                ?: return failed(
+                                    AppError.Storage(IOException(appText(TextR.string.text_cannot_write_the_temporary_file_check_folder_permissions))),
+                                    DownloadCodes.STORAGE_PERMISSION,
+                                )
+                            output.use { sink ->
+                                stagingFile.inputStream().use { stagedInput ->
+                                    sessionWritten = StreamCopy.copy(
+                                        input = stagedInput,
+                                        output = sink,
+                                        expectedBytes = expectedTotal,
+                                        digest = streamDigest,
+                                    )
                                 }
                             }
+                        }
+                    } finally {
+                        stagingFile.delete()
+                    }
+                }
+
+                if (!usedSegmented) {
+                    val output = openPartOutput(part, append = append)
+                        ?: return failed(
+                            AppError.Storage(IOException(appText(TextR.string.text_cannot_write_the_temporary_file_check_folder_permissions))),
+                            DownloadCodes.STORAGE_PERMISSION,
+                        )
+                    output.use { sink ->
+                        if (!append && readStatSize(part) == 0L) {
+                            DownloadRepresentation.from(resp.request.url, resp.header("ETag"))?.let {
+                                journal.setContinuation(treeUri, item.id, DownloadContinuation(partUri, it))
+                            }
+                        }
+                        resp.body.byteStream().use { input ->
+                            val startedNanos = System.nanoTime()
+                            sessionWritten = speeds.measure(item.id) { onBytesWritten ->
+                                StreamCopy.copy(
+                                    input = input,
+                                    output = sink,
+                                    expectedBytes = expectedSegment,
+                                    digest = streamDigest,
+                                    onStall = ::cancelActiveTransfer,
+                                    slowPolicy = if (allowSlowTransferFallback) SlowTransferPolicy() else null,
+                                ) { copied ->
+                                    onBytesWritten(copied)
+                                    val written = progressBase + copied
+                                    if (written - lastReport >= PROGRESS_STEP) {
+                                        lastReport = written
+                                        onProgress(written, displayTotal)
+                                    }
+                                }
+                            }
+                            transferElapsedNanos = (System.nanoTime() - startedNanos).coerceAtLeast(1L)
                         }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (slow: SlowTransferException) {
+                coroutineContext.ensureActive()
+                SafeLog.w("Download", "slow transfer detected bps=${slow.bytesPerSecond}")
+                return DownloadOutcome.Failed(
+                    error = AppError.Network(slow),
+                    code = DownloadCodes.NETWORK,
+                    slowTransfer = true,
+                    bytesPerSecond = slow.bytesPerSecond,
+                )
             } catch (incomplete: DownloadIncompleteException) {
                 return failed(
                     AppError.Parse(appText(TextR.string.text_download_incomplete_progress_is_saved_retry_to_resume)),
@@ -292,12 +404,21 @@ class DownloadEngine @Inject constructor(
             if (actualSize != null && actualSize != total) {
                 return failed(AppError.Parse(appText(TextR.string.text_actual_file_size_does_not_match_the_download_please_retry)), DownloadCodes.INVALID, "stored_length")
             }
-            val sha256 = fileSha256(publicationFiles(treeUri).read(partUri), total)
-                ?: return failed(AppError.Parse(appText(TextR.string.text_actual_file_size_does_not_match_the_download_please_retry)), DownloadCodes.INVALID, "stored_read_length")
+            val sha256 = if (streamDigest != null && actualSize == total) {
+                streamDigest.digest().toHexString()
+            } else {
+                fileSha256(publicationFiles(treeUri).read(partUri), total)
+                    ?: return failed(AppError.Parse(appText(TextR.string.text_actual_file_size_does_not_match_the_download_please_retry)), DownloadCodes.INVALID, "stored_read_length")
+            }
             val targetName = publication.availableName(suggestedName)
             val pending = PendingDownloadPublication(item.id, item.createdAt, treeUri, partUri, targetName, total, sha256)
             journal.update(pending)
-            return DownloadOutcome.Completed(publication.publish(pending, sourceVerified = true))
+            val averageBps = if (sessionWritten >= MIN_THROUGHPUT_SAMPLE_BYTES && transferElapsedNanos > 0L) {
+                (sessionWritten * 1_000_000_000L) / transferElapsedNanos
+            } else {
+                null
+            }
+            return DownloadOutcome.Completed(publication.publish(pending, sourceVerified = true), averageBps)
         }
     }
 
@@ -358,23 +479,30 @@ class DownloadEngine @Inject constructor(
     private suspend fun executeFileRequest(url: HttpUrl, resume: ResumeDownload?, session: Session? = null): FileResponse {
         val applicable = resume?.takeIf { it.representation.matchesUrl(url) }
         val transport = if (session == null) fileClient else initialClient
-        val response = execute(transport, fileRequest(url, session, applicable))
+        val (call, response) = execute(transport, fileRequest(url, session, applicable))
         if (response.code == 206 && applicable != null &&
             !applicable.representation.matchesResponse(response.request.url, response.header("ETag"))
         ) {
             response.close()
-            return FileResponse(execute(transport, fileRequest(url, session, null)), 0, session != null)
+            activeCalls.remove(call)
+            val (retryCall, retryResponse) = execute(transport, fileRequest(url, session, null))
+            return FileResponse(retryResponse, 0, session != null, retryCall)
         }
-        return FileResponse(response, applicable?.offset ?: 0, session != null)
+        return FileResponse(response, applicable?.offset ?: 0, session != null, call)
     }
 
-    private suspend fun execute(transport: OkHttpClient, request: Request): Response {
+    private suspend fun execute(transport: OkHttpClient, request: Request): Pair<Call, Response> {
         val call = transport.newCall(request)
-        activeCall = call
+        activeCalls.add(call)
         // If cancellation raced with call creation it is observed here; otherwise
         // cancelActiveTransfer cancels the published call, including a blocking socket read.
         coroutineContext.ensureActive()
-        return call.execute()
+        return try {
+            call to call.execute()
+        } catch (t: Throwable) {
+            activeCalls.remove(call)
+            throw t
+        }
     }
 
     private suspend fun errorText(response: Response): String = try {
@@ -385,9 +513,7 @@ class DownloadEngine @Inject constructor(
         ""
     }
 
-    private fun Response.isDiamwall(): Boolean = code in listOf(513, 517) ||
-        header("Server")?.contains("DiamWall", ignoreCase = true) == true ||
-        headers("Set-Cookie").any { it.startsWith("__diamwall=", ignoreCase = true) }
+    private fun Response.isDiamwall(): Boolean = isDiamwallChallenge(this)
 
     private fun safeLink(base: HttpUrl, address: String?): HttpUrl? = address
         ?.takeIf(String::isNotBlank)?.let(base::resolve)?.takeIf(DomainPolicy::isStandardHttps)
@@ -435,12 +561,8 @@ class DownloadEngine @Inject constructor(
             DownloadCodes.STORAGE
         }
 
-    private fun looksLikeBook(prefix: ByteArray, extension: String): Boolean = when (extension.lowercase()) {
-        "epub", "docx" -> prefix.size >= 2 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()
-        "pdf" -> prefix.size >= 4 && String(prefix, 0, 4, Charsets.US_ASCII) == "%PDF"
-        "fb2" -> prefix.firstOrNull { !it.toInt().toChar().isWhitespace() } == '<'.code.toByte()
-        else -> true
-    }
+    private fun openPartOutput(part: DocumentFile, append: Boolean) =
+        context.contentResolver.openOutputStream(part.uri, if (append) "wa" else "wt")
 
     private fun readStatSize(part: DocumentFile): Long? = runCatching {
         context.contentResolver.openFileDescriptor(part.uri, "r")?.use { it.statSize }
@@ -448,7 +570,7 @@ class DownloadEngine @Inject constructor(
 
     private fun readPrefix(part: DocumentFile): ByteArray? = try {
         context.contentResolver.openInputStream(part.uri)?.use { input ->
-            val buffer = ByteArray(8)
+            val buffer = ByteArray(SNIFF_BYTES.toInt())
             val read = input.read(buffer)
             if (read <= 0) ByteArray(0) else buffer.copyOf(read)
         }
@@ -499,12 +621,80 @@ class DownloadEngine @Inject constructor(
     companion object {
         private const val MIME = "application/octet-stream"
         private const val PROGRESS_STEP = 512 * 1024L
+        private const val SNIFF_BYTES = 64L
         private const val MAX_PROTOCOL_BYTES = 64 * 1024L
         private const val MAX_FILE_REDIRECTS = 5
+        private const val MIN_THROUGHPUT_SAMPLE_BYTES = 64 * 1024L
         private val BOOK_ID = Regex("[0-9]{1,32}")
         private val BOOK_HASH = Regex("[A-Za-z0-9_-]{1,128}")
+        private val HTML_BOOK_EXTENSIONS = setOf("html", "htm", "xhtml")
+
+        /**
+         * Distinguishes real DiamWall challenges from passing responses. Per `heartleo/zlib`,
+         * DiamWall mirrors routinely send `Server: DiamWall` or `Set-Cookie: __diamwall=...` even
+         * on valid 200 JSON responses or cross-host 302 CDN redirects. Only 513/517, same-host
+         * redirect challenges, HTML challenge pages, and non-2xx DiamWall responses are blocked.
+         */
+        internal fun isDiamwallChallenge(response: Response): Boolean {
+            if (response.code == 513 || response.code == 517) return true
+            val hasMarker = response.header("Server")?.contains("DiamWall", ignoreCase = true) == true ||
+                response.headers("Set-Cookie").any { it.startsWith("__diamwall=", ignoreCase = true) }
+            if (!hasMarker) return false
+            if (response.isRedirect) {
+                val location = response.header("Location")?.takeIf(String::isNotBlank) ?: return true
+                val resolved = response.request.url.resolve(location) ?: return true
+                return resolved.host.equals(response.request.url.host, ignoreCase = true)
+            }
+            if (!response.isSuccessful) return true
+            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            return contentType.contains("text/html")
+        }
+
+        internal fun looksLikeBook(prefix: ByteArray, extension: String): Boolean {
+            if (prefix.isEmpty()) return false
+            val ext = extension.lowercase()
+            if (ext !in HTML_BOOK_EXTENSIONS && looksLikeHtmlError(prefix)) return false
+            return when (ext) {
+                "epub", "docx", "cbz", "zip" -> prefix.size >= 2 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()
+                "pdf" -> prefix.size >= 4 && String(prefix, 0, 4, Charsets.US_ASCII) == "%PDF"
+                "fb2" -> firstContentByte(prefix) == '<'.code.toByte()
+                "djvu" -> prefix.size < 4 || String(prefix, 0, 4, Charsets.US_ASCII) == "AT&T"
+                "rar", "cbr" -> prefix.size < 4 || String(prefix, 0, 4, Charsets.US_ASCII) == "Rar!"
+                else -> true
+            }
+        }
+
+        private fun firstContentByte(prefix: ByteArray): Byte? {
+            var index = skipUtf8Bom(prefix)
+            while (index < prefix.size && prefix[index].toInt().toChar().isWhitespace()) index++
+            return if (index < prefix.size) prefix[index] else null
+        }
+
+        private fun looksLikeHtmlError(prefix: ByteArray): Boolean {
+            var index = skipUtf8Bom(prefix)
+            while (index < prefix.size && prefix[index].toInt().toChar().isWhitespace()) index++
+            if (index >= prefix.size || prefix[index] != '<'.code.toByte()) return false
+            val text = String(prefix, index, prefix.size - index, Charsets.US_ASCII).lowercase()
+            return text.startsWith("<!doctype html") ||
+                text.startsWith("<html") ||
+                text.startsWith("<head") ||
+                text.startsWith("<body") ||
+                text.startsWith("<script") ||
+                text.startsWith("<title")
+        }
+
+        private fun skipUtf8Bom(bytes: ByteArray): Int =
+            if (bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte()
+            ) {
+                3
+            } else {
+                0
+            }
     }
 }
 
 private data class ResumeDownload(val offset: Long, val representation: DownloadRepresentation)
-private data class FileResponse(val response: Response, val offset: Long, val eapi: Boolean)
+private data class FileResponse(val response: Response, val offset: Long, val eapi: Boolean, val call: Call)

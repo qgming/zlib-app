@@ -44,15 +44,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Ok
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Replace
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun ZlibChangeDomainButton(enabled: Boolean, onClick: () -> Unit) {
-    DomainIconButton(MiuixIcons.Glass.Normal.Replace, stringResource(TextR.string.text_switch_domain), enabled, onClick)
+    DomainIconButton(ZlibIcons.Replace, stringResource(TextR.string.text_switch_domain), enabled, onClick)
 }
 
 @Composable
@@ -90,7 +86,7 @@ fun ZlibCurrentDomainCard(host: String?, enabled: Boolean, onChange: () -> Unit)
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Normal.Replace,
+                        imageVector = ZlibIcons.Replace,
                         contentDescription = null,
                         tint = if (enabled) colors.primary else colors.onSurfaceVariantSummary,
                         modifier = Modifier.size(16.dp),
@@ -175,7 +171,7 @@ fun ZlibDomainCard(
                 }
             }
             DomainIconButton(
-                icon = if (current && !needsVerification) MiuixIcons.Glass.Normal.Ok else MiuixIcons.Glass.Normal.Replace,
+                icon = if (current && !needsVerification) ZlibIcons.Ok else ZlibIcons.Replace,
                 description = if (current && !needsVerification) stringResource(TextR.string.text_current_domain_2, check.host) else actionDescription,
                 enabled = enabled && (!current || needsVerification), onClick = action,
             )
@@ -183,7 +179,7 @@ fun ZlibDomainCard(
                 if (check.status == DomainStatus.PROBING) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { ZlibLoadingIndicator() }
                 } else {
-                    DomainIconButton(MiuixIcons.Glass.Normal.Refresh, stringResource(TextR.string.text_check, check.host), enabled, onProbe)
+                    DomainIconButton(ZlibIcons.Refresh, stringResource(TextR.string.text_check, check.host), enabled, onProbe)
                 }
             }
         }
@@ -202,9 +198,10 @@ fun ZlibDomainPicker(
     onProbe: ((String) -> Unit)? = null,
     onVerify: ((String) -> Unit)? = null,
 ) {
-    ZlibGlassBottomSheet(show = show, title = stringResource(TextR.string.text_switch_domain), onDismiss = onDismiss) {
+    ZlibScrollableGlassBottomSheet(show = show, title = stringResource(TextR.string.text_switch_domain), onDismiss = onDismiss) { sheetPadding ->
         LazyColumn(
-            Modifier.fillMaxWidth().heightIn(max = 480.dp),
+            Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            contentPadding = sheetPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (error != null) {
@@ -239,10 +236,15 @@ fun ZlibAddDomainForm(
     onHostChange: (String) -> Unit,
     onSubmit: () -> Unit,
     showSubmitButton: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    Column(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding(),
+                bottom = if (showSubmitButton) 0.dp else contentPadding.calculateBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item("form") {
@@ -277,7 +279,7 @@ fun ZlibAddDomainForm(
             Button(
                 onClick = onSubmit,
                 enabled = !busy && host.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = contentPadding.calculateBottomPadding()),
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 Text(stringResource(TextR.string.text_add_domain), color = MiuixTheme.colorScheme.onPrimary)
@@ -314,7 +316,7 @@ fun ZlibDomainVerificationPage(
             actions = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopBarButton(
-                        icon = MiuixIcons.Glass.Normal.Refresh,
+                        icon = ZlibIcons.Refresh,
                         description = refreshDescription,
                         onClick = onRefresh,
                         glass = false,
@@ -322,7 +324,7 @@ fun ZlibDomainVerificationPage(
                         tint = if (refreshEnabled) colors.onSurface else colors.onSurfaceVariantSummary,
                     )
                     TopBarButton(
-                        icon = MiuixIcons.Glass.Normal.Ok,
+                        icon = ZlibIcons.Ok,
                         description = doneDescription,
                         onClick = onDone,
                         glass = false,

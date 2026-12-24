@@ -22,9 +22,9 @@ import com.qgming.zlib.core.designsystem.ZlibConfirmDialog
 import com.qgming.zlib.core.designsystem.ZlibDomainAutoSwitch
 import com.qgming.zlib.core.designsystem.ZlibDomainCard
 import com.qgming.zlib.core.designsystem.ZlibDomainGroupHeading
-import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibPage
 import com.qgming.zlib.core.designsystem.ZlibProbeDomainsButton
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibSheetConfirmButton
 import com.qgming.zlib.core.designsystem.ZlibToastHost
 import com.qgming.zlib.core.model.DomainGroup
@@ -77,7 +77,7 @@ fun DomainSettingsScreen(
                 }
             }
         }
-        ZlibGlassBottomSheet(
+        ZlibScrollableGlassBottomSheet(
             show = form.visible,
             title = stringResource(TextR.string.text_add_domain),
             onDismiss = viewModel::dismissAddDomain,
@@ -88,11 +88,12 @@ fun DomainSettingsScreen(
                     description = stringResource(TextR.string.text_add_domain),
                 )
             },
-        ) {
+        ) { sheetPadding ->
             ZlibAddDomainForm(
                 host = form.host, busy = form.busy, error = form.error,
                 onHostChange = viewModel::onDomainInput, onSubmit = viewModel::addCustomHost,
                 showSubmitButton = false,
+                contentPadding = sheetPadding,
             )
         }
         ZlibConfirmDialog(

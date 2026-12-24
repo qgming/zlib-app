@@ -36,10 +36,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
-import top.yukonga.miuix.kmp.icon.glass.Close
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -130,7 +126,7 @@ private fun ZlibSearchHistoryChips(
 private fun ZlibClearSearchHistoryButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp), backgroundColor = Color.Transparent) {
         Icon(
-            MiuixIcons.Glass.Normal.Close,
+            ZlibIcons.Close,
             contentDescription = stringResource(TextR.string.text_clear_recent_searches),
             modifier = Modifier.size(24.dp),
         )
@@ -156,7 +152,7 @@ fun ZlibSearchBar(value: String, onValueChange: (String) -> Unit, onSubmit: () -
                 leadingIcon = {
                     IconButton(onClick = onSubmit, enabled = value.isNotBlank()) {
                         Icon(
-                            MiuixIcons.Basic.Search,
+                            ZlibIcons.Search,
                             contentDescription = if (value.isNotBlank()) stringResource(TextR.string.text_submit_search) else null,
                             tint = if (value.isNotBlank()) colors.onSurface else colors.onSurfaceVariantSummary,
                             modifier = Modifier.size(20.dp),
@@ -167,7 +163,7 @@ fun ZlibSearchBar(value: String, onValueChange: (String) -> Unit, onSubmit: () -
                     if (value.isNotEmpty()) {
                         IconButton(onClick = { onValueChange("") }) {
                             Icon(
-                                MiuixIcons.Basic.SearchCleanup,
+                                ZlibIcons.SearchCleanup,
                                 contentDescription = stringResource(TextR.string.text_clear_search),
                                 tint = colors.onSurfaceVariantSummary,
                                 modifier = Modifier.size(20.dp),

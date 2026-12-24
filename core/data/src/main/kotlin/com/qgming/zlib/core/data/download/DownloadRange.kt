@@ -38,11 +38,52 @@ internal object DownloadRange {
         """^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$""",
         RegexOption.IGNORE_CASE,
     )
+    private val UnsatisfiableRangePattern = Regex(
+        """^\s*bytes\s+\*/(\d+)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** `statSize` may be null or negative on some providers; never produce a negative Range. */
     fun resumeOffset(statSize: Long?): Long = statSize?.takeIf { it > 0 } ?: 0L
 
     fun requestHeader(offset: Long): String? = if (offset > 0) "bytes=$offset-" else null
+
+    fun rangeHeader(start: Long, end: Long): String {
+        require(start >= 0 && end >= start) { "Invalid byte range: $start-$end" }
+        return "bytes=$start-$end"
+    }
+
+    // Parses HTTP 416 Content-Range ("bytes */<total>") to detect an already-complete .part.
+    fun parseUnsatisfiableTotal(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val match = UnsatisfiableRangePattern.matchEntire(header) ?: return null
+        return match.groupValues[1].toLongOrNull()?.takeIf { it > 0 }
+    }
+
+    /**
+     * Splits [totalBytes] into contiguous, non-overlapping inclusive byte ranges for parallel
+     * CDN Range transfers. Returns empty when the payload is below the multi-segment threshold.
+     */
+    fun segmentRanges(
+        totalBytes: Long,
+        maxSegments: Int = 4,
+        minSegmentBytes: Long = 1024L * 1024L,
+    ): List<LongRange> {
+        if (totalBytes <= 0L || maxSegments < 2 || minSegmentBytes <= 0L) return emptyList()
+        val count = minOf(maxSegments.toLong(), totalBytes / minSegmentBytes).toInt()
+        if (count < 2) return emptyList()
+        val base = totalBytes / count
+        val remainder = totalBytes % count
+        val ranges = ArrayList<LongRange>(count)
+        var start = 0L
+        for (index in 0 until count) {
+            val length = base + if (index < remainder) 1L else 0L
+            val end = start + length - 1L
+            ranges.add(start..end)
+            start = end + 1L
+        }
+        return ranges
+    }
 
     fun parseContentRange(header: String?): ContentRange? {
         if (header.isNullOrBlank()) return null

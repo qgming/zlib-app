@@ -295,7 +295,26 @@ class LibraryViewModelTest {
         }
     }
 
+    @Test
+    fun `loadCover uses cached cover before issuing an eapi detail request`() = runTest {
+        val cachedUrl = "https://covers.example/from-room/abc.jpg"
+        withLibrary(cachedCover = { id, hash -> if (id == "1" && hash == "abc") cachedUrl else null }) { server, _, _, viewModel ->
+            server.enqueue(page("""{"id":1,"hash":"abc","date_download":"2026-11-20"}"""))
+            viewModel.onSourceShown(CloudLibrarySource.DownloadHistory)
+            advanceUntilIdle()
+            val book = assertNotNull(viewModel.remote.value[CloudLibrarySource.DownloadHistory]?.page?.books?.single())
+            assertEquals("", book.coverUrl)
+
+            viewModel.loadCover(book)
+            advanceUntilIdle()
+            val repaired = assertNotNull(viewModel.remote.value[CloudLibrarySource.DownloadHistory]?.page?.books?.single())
+            assertEquals(cachedUrl, repaired.coverUrl)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
     private suspend fun TestScope.withLibrary(
+        cachedCover: suspend (String, String) -> String? = { _, _ -> null },
         block: suspend TestScope.(MockWebServer, SessionManager, FavoritesRepository, LibraryViewModel) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -319,7 +338,8 @@ class LibraryViewModelTest {
                     isAllowedUrl = { it.host == server.hostName && it.port == server.port },
                 )
                 val favorites = FavoritesRepository(api, sessions)
-                block(server, sessions, favorites, LibraryViewModel(LibraryRepository(api), sessions, favorites))
+                val repository = LibraryRepository.withCoverCache(api, cachedCover)
+                block(server, sessions, favorites, LibraryViewModel(repository, sessions, favorites))
             }
         } finally {
             Dispatchers.resetMain()

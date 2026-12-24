@@ -47,8 +47,8 @@ class LoginViewModelTest {
     fun `community mirror cards stay visible and are directly selectable without confirmation`() = runTest {
         withLogin { model ->
             val community = model.state.value.checks.filter { it.group == DomainGroup.COMMUNITY }
-            assertEquals(34, community.size)
-            assertEquals(17, model.state.value.checks.count { it.group == DomainGroup.OFFICIAL })
+            assertEquals(32, community.size)
+            assertEquals(34, model.state.value.checks.count { it.group == DomainGroup.OFFICIAL })
             val host = community.first().host
 
             model.showDomains()

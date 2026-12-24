@@ -7,10 +7,13 @@ import com.qgming.zlib.core.common.AppError
 import com.qgming.zlib.core.common.AppResult
 import com.qgming.zlib.core.common.SafeLog
 import com.qgming.zlib.core.data.account.AccountQuotaSwitcher
+import com.qgming.zlib.core.data.domain.DomainRepository
+import com.qgming.zlib.core.data.domain.MirrorDownloadHealth
 import com.qgming.zlib.core.data.session.SessionManager
 import com.qgming.zlib.core.database.DownloadEntity
 import com.qgming.zlib.core.database.DownloadStates
 import com.qgming.zlib.core.database.ZlibDatabase
+import com.qgming.zlib.core.model.DownloadPhase
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,6 +41,9 @@ class DownloadRunner @Inject constructor(
     private val sessions: SessionManager,
     private val quotaSwitcher: AccountQuotaSwitcher,
     private val journal: DownloadJournal,
+    private val domainRepository: DomainRepository,
+    private val mirrorHealth: MirrorDownloadHealth,
+    private val phases: DownloadPhases,
 ) {
     private val controls = DownloadQueueControl()
     private val execution = Mutex()
@@ -209,8 +215,10 @@ class DownloadRunner @Inject constructor(
         }
     }
 
-    private suspend fun runItem(item: DownloadEntity): Boolean {
+    private suspend fun runItem(item: DownloadEntity): Boolean = try {
         val dao = database.downloadDao()
+        val initialHost = sessions.current()?.domain ?: domainRepository.currentHostOrNull()
+        phases.set(item.id, DownloadPhase.Resolving(initialHost))
         dao.update(item.id, DownloadStates.RESOLVING, item.bytesWritten, item.totalBytes, null, now())
         notifications.begin(dao.byId(item.id) ?: item.copy(state = DownloadStates.RESOLVING))
 
@@ -218,17 +226,38 @@ class DownloadRunner @Inject constructor(
         var lastBytes = item.bytesWritten
         var lastTotal = item.totalBytes
         var retriedSession = false
+        var mirrorSwitches = 0
+        var pendingPhase: DownloadPhase? = null
         val attemptedAccounts = mutableSetOf<String>()
+        val attemptedHosts = mutableSetOf<String>()
+        var continueQueue = true
         while (true) {
             val current = dao.byId(item.id) ?: break
-            if (current.state != DownloadStates.RESOLVING) dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
-            notifications.update(current.copy(state = DownloadStates.RESOLVING))
             val requestSession = sessions.current()
+            val activeHost = requestSession?.domain ?: domainRepository.currentHostOrNull()
+            if (activeHost != null) attemptedHosts += activeHost
+            phases.set(item.id, pendingPhase ?: DownloadPhase.Resolving(activeHost))
+            pendingPhase = null
+            if (current.state != DownloadStates.RESOLVING) dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
+            notifications.update(current.copy(state = DownloadStates.RESOLVING, bytesWritten = lastBytes, totalBytes = lastTotal))
+            val allowSlowFallback = mirrorSwitches < MAX_MIRROR_SWITCHES &&
+                domainRepository.canAutoSwitchForDownload(attemptedHosts)
+            var markedDownloading = false
+            var lastDbUpdateNanos = 0L
             val outcome = try {
-                engine.download(current, requestSession) { written, total ->
+                engine.download(current, requestSession, allowSlowTransferFallback = allowSlowFallback) { written, total ->
                     lastBytes = written
                     lastTotal = total
-                    dao.update(item.id, DownloadStates.DOWNLOADING, written, total, null, now())
+                    val nowNanos = System.nanoTime()
+                    val shouldPersist = !markedDownloading ||
+                        (total != null && written >= total) ||
+                        nowNanos - lastDbUpdateNanos >= DB_PROGRESS_INTERVAL_NANOS
+                    if (shouldPersist) {
+                        if (!markedDownloading) phases.clear(item.id)
+                        markedDownloading = true
+                        lastDbUpdateNanos = nowNanos
+                        dao.update(item.id, DownloadStates.DOWNLOADING, written, total, null, now())
+                    }
                     notifications.update(
                         current.copy(
                             state = DownloadStates.DOWNLOADING,
@@ -248,6 +277,8 @@ class DownloadRunner @Inject constructor(
 
             when (outcome) {
                 is DownloadOutcome.Completed -> {
+                    phases.clear(item.id)
+                    mirrorHealth.recordSuccess(activeHost, outcome.averageBytesPerSecond)
                     try {
                         finishCompletion(item, outcome)
                     } catch (cancelled: CancellationException) {
@@ -266,22 +297,72 @@ class DownloadRunner @Inject constructor(
 
                 is DownloadOutcome.Failed -> {
                     val error = outcome.error
-                    if (error is AppError.Quota && requestSession != null && quotaSwitcher.switchAfterQuota(requestSession, attemptedAccounts)) {
-                        attempt = 1
-                        retriedSession = false
-                        continue
+                    if (error is AppError.Quota && requestSession != null) {
+                        val canAutoSwitchAccount = sessions.vault.value.autoSwitch
+                        if (canAutoSwitchAccount) {
+                            phases.set(item.id, DownloadPhase.SwitchingAccount)
+                            dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
+                            notifications.update(current.copy(state = DownloadStates.RESOLVING, bytesWritten = lastBytes, totalBytes = lastTotal))
+                        }
+                        if (quotaSwitcher.switchAfterQuota(requestSession, attemptedAccounts)) {
+                            attempt = 1
+                            retriedSession = false
+                            pendingPhase = DownloadPhase.Resolving(sessions.current()?.domain)
+                            continue
+                        }
+                        if (canAutoSwitchAccount) phases.clear(item.id)
                     }
                     if (error is AppError.SessionExpired && requestSession != null && sessions.current() == requestSession && !retriedSession) {
                         retriedSession = true
+                        pendingPhase = DownloadPhase.VerifyingSession
                         continue
                     }
+                    if (outcome.slowTransfer) {
+                        mirrorHealth.recordSlowTransfer(activeHost, outcome.bytesPerSecond)
+                        if (mirrorSwitches < MAX_MIRROR_SWITCHES && domainRepository.canAutoSwitchForDownload(attemptedHosts)) {
+                            phases.set(item.id, DownloadPhase.SwitchingSlowMirror(activeHost))
+                            dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
+                            notifications.update(current.copy(state = DownloadStates.RESOLVING, bytesWritten = lastBytes, totalBytes = lastTotal))
+                            val nextHost = domainRepository.switchToAlternativeHealthyHost(attemptedHosts)
+                            if (nextHost != null) {
+                                mirrorSwitches++
+                                attempt = 1
+                                retriedSession = false
+                                pendingPhase = DownloadPhase.ResolvingAfterSwitch(nextHost, slowFallback = true)
+                                SafeLog.d("Download", "switched mirror after slow transfer host=$nextHost")
+                                continue
+                            }
+                            phases.clear(item.id)
+                        }
+                    } else if (error is AppError.DomainBlocked || isRetryable(error)) {
+                        mirrorHealth.recordDownloadFailure(activeHost, blocked = error is AppError.DomainBlocked)
+                        val shouldRotateMirror = error is AppError.DomainBlocked || attempt >= 2
+                        if (shouldRotateMirror && mirrorSwitches < MAX_MIRROR_SWITCHES && domainRepository.canAutoSwitchForDownload(attemptedHosts)) {
+                            phases.set(item.id, DownloadPhase.SwitchingUnavailableMirror(activeHost))
+                            dao.updateState(item.id, DownloadStates.RESOLVING, null, now())
+                            notifications.update(current.copy(state = DownloadStates.RESOLVING, bytesWritten = lastBytes, totalBytes = lastTotal))
+                            val nextHost = domainRepository.switchToAlternativeHealthyHost(attemptedHosts)
+                            if (nextHost != null) {
+                                mirrorSwitches++
+                                attempt = 1
+                                retriedSession = false
+                                pendingPhase = DownloadPhase.ResolvingAfterSwitch(nextHost, slowFallback = false)
+                                SafeLog.d("Download", "switched mirror after ${outcome.code} host=$nextHost")
+                                continue
+                            }
+                            phases.clear(item.id)
+                        }
+                    }
                     if (isRetryable(error) && attempt < 4) {
+                        val delaySeconds = 1 shl (attempt - 1)
+                        phases.set(item.id, DownloadPhase.Retrying(attempt = attempt, maxAttempts = 3, delaySeconds = delaySeconds))
                         dao.updateState(item.id, DownloadStates.QUEUED, null, now())
                         notifications.update(current.copy(state = DownloadStates.QUEUED, bytesWritten = lastBytes, totalBytes = lastTotal))
-                        delay(1_000L shl (attempt - 1))
+                        delay(delaySeconds * 1_000L)
                         attempt++
                         continue
                     }
+                    phases.clear(item.id)
                     dao.update(item.id, DownloadStates.FAILED, lastBytes, lastTotal, outcome.code, now())
                     SafeLog.w("Download", "failed ${item.id} code=${outcome.code}")
                     notifications.failed(current, outcome.code)
@@ -290,13 +371,16 @@ class DownloadRunner @Inject constructor(
                     }
                     if (error is AppError.Quota || error is AppError.SessionExpired || error is AppError.NotLoggedIn) {
                         parkQueue(if (error is AppError.Quota) DownloadCodes.QUOTA else DownloadCodes.SESSION)
-                        return false
+                        continueQueue = false
+                        break
                     }
                     break
                 }
             }
         }
-        return true
+        continueQueue
+    } finally {
+        phases.clear(item.id)
     }
 
     private suspend fun finishCompletion(item: DownloadEntity, outcome: DownloadOutcome.Completed) = withContext(NonCancellable) {
@@ -335,4 +419,9 @@ class DownloadRunner @Inject constructor(
     }
 
     private fun now() = System.currentTimeMillis()
+
+    companion object {
+        private const val DB_PROGRESS_INTERVAL_NANOS = 500_000_000L
+        private const val MAX_MIRROR_SWITCHES = 2
+    }
 }

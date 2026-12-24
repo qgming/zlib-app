@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.glass.Add
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
@@ -78,32 +77,19 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.BookOutline
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.FavoriteFill
-import top.yukonga.miuix.kmp.icon.glass.FavoriteOutline
-import top.yukonga.miuix.kmp.icon.glass.NotesOutline
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
-import top.yukonga.miuix.kmp.icon.glass.Tune
-import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-enum class ZlibTab(private val labelRes: Int, internal val icon: ImageVector) {
-    Popular(TextR.string.text_discover, MiuixIcons.Glass.Normal.NotesOutline),
-    Library(TextR.string.text_bookshelf, MiuixIcons.Glass.BookOutline),
-    Settings(TextR.string.text_settings, MiuixIcons.Glass.SettingsOutline);
+enum class ZlibTab(private val labelRes: Int, private val iconProvider: () -> ImageVector) {
+    Popular(TextR.string.text_discover, { ZlibIcons.Notes }),
+    Library(TextR.string.text_bookshelf, { ZlibIcons.BookshelfOutline }),
+    Settings(TextR.string.text_settings, { ZlibIcons.Settings });
 
     val label: String get() = appText(labelRes)
+    internal val icon: ImageVector get() = iconProvider()
 }
 
-private data class TopBarGlass(val backdrop: Backdrop, val scrolled: Boolean)
-
-private val LocalTopBarGlass = compositionLocalOf<TopBarGlass?> { null }
+private val LocalTopBarBackdrop = compositionLocalOf<Backdrop?> { null }
 
 @Composable
 fun ZlibAppShell(
@@ -126,8 +112,8 @@ fun ZlibAppShell(
     val readingTap = remember(doubleTapTimeout) { ReadingTabDoubleTap(doubleTapTimeout) }
     val transition = updateTransition(selectedTab, label = "主导航切换")
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop() else null
     val background = MiuixTheme.colorScheme.surface
+    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop(backgroundColor = background) else null
 
     ZlibOverlayHost {
         Scaffold(
@@ -235,28 +221,28 @@ private fun PageFrame(
     contentGutters: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop() else null
+    val background = MiuixTheme.colorScheme.surface
+    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop(backgroundColor = background) else null
     val defaultScrollBehavior = MiuixScrollBehavior(state = appBarState)
     val pageScroll = providedPageScroll ?: remember(defaultScrollBehavior) { ZlibPageScroll(defaultScrollBehavior) }
     val scrollBehavior = pageScroll.behavior
     val scrolled by remember(pageScroll) {
         derivedStateOf { pageScroll.content?.canScrollBackward == true || appBarState.overscrollOffset < -1f }
     }
-    val background = MiuixTheme.colorScheme.surface
     val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val navigationIcon: @Composable () -> Unit = {
         onBack?.let {
-            TopBarButton(MiuixIcons.Glass.ChevronBackward, stringResource(TextR.string.text_back), it, backdrop != null)
+            TopBarButton(ZlibIcons.ChevronBackward, stringResource(TextR.string.text_back), it, backdrop != null)
         }
     }
     val topActions: @Composable RowScope.() -> Unit = {
         actions()
         onSearch?.let {
-            TopBarButton(MiuixIcons.Glass.Search, stringResource(TextR.string.text_search), it, backdrop != null)
+            TopBarButton(ZlibIcons.Search, stringResource(TextR.string.text_search), it, backdrop != null)
         }
         onDownloads?.let {
             if (onSearch != null) Spacer(Modifier.width(8.dp))
-            TopBarButton(MiuixIcons.Glass.Download, stringResource(TextR.string.text_download_manager), it, backdrop != null)
+            TopBarButton(ZlibIcons.Download, stringResource(TextR.string.text_download_manager), it, backdrop != null)
         }
     }
 
@@ -274,12 +260,10 @@ private fun PageFrame(
                     progressiveBlur = true,
                     scrollBehavior = scrollBehavior,
                     isContentScrolled = scrolled,
-                    style = GlassDefaults.style(zlibIsDark()),
-                    stroke = zlibGlassStroke(),
                     navigationIcon = navigationIcon,
                     actions = topActions,
                     bottomContent = {
-                        CompositionLocalProvider(LocalTopBarGlass provides TopBarGlass(backdrop, scrolled), content = topBarContent)
+                        CompositionLocalProvider(LocalTopBarBackdrop provides backdrop, content = topBarContent)
                     },
                 )
             } else {
@@ -311,18 +295,19 @@ private fun PageFrame(
 
 @Composable
 fun ZlibTopBarTabs(tabs: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    val glass = LocalTopBarGlass.current
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp)) {
-        if (glass != null) {
+    val backdrop = LocalTopBarBackdrop.current
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 10.dp)) {
+        if (backdrop != null) {
+            // Keep surfaceAlpha = 1f (Miuix 0.9.5-rc06 default) so GlassSegmentedTabRow renders
+            // its full floating liquid-glass capsule (puredThinGlass + rim stroke + float shadow)
+            // both at rest and while scrolling, inheriting LocalGlassHeaderContext from GlassTopAppBar.
             GlassSegmentedTabRow(
                 tabs = tabs,
                 selectedIndex = selectedIndex,
                 onSelect = onSelect,
-                backdrop = glass.backdrop,
+                backdrop = backdrop,
                 modifier = Modifier.fillMaxWidth(),
-                style = GlassDefaults.style(zlibIsDark()),
-                surfaceAlpha = if (glass.scrolled) 1f else 0f,
-                stroke = zlibGlassStroke(),
+                surfaceAlpha = 1f,
             )
         } else {
             TabRowWithContour(tabs = tabs, selectedTabIndex = selectedIndex, onTabSelected = onSelect)
@@ -334,7 +319,7 @@ fun ZlibTopBarTabs(tabs: List<String>, selectedIndex: Int, onSelect: (Int) -> Un
 fun ZlibFilterButton(active: Boolean, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     TopBarButton(
-        icon = MiuixIcons.Glass.Tune,
+        icon = ZlibIcons.Tune,
         description = stringResource(TextR.string.text_search_filters),
         onClick = onClick,
         glass = LocalZlibGlass.current,
@@ -382,18 +367,18 @@ fun ZlibDownloadHistoryButton(onClick: () -> Unit) {
 
 @Composable
 fun ZlibAddAccountButton(onClick: () -> Unit) {
-    TopBarButton(MiuixIcons.Glass.Normal.Add, stringResource(TextR.string.text_add_account), onClick, LocalZlibGlass.current)
+    TopBarButton(ZlibIcons.Add, stringResource(TextR.string.text_add_account), onClick, LocalZlibGlass.current)
 }
 
 @Composable
 fun ZlibAddDomainButton(onClick: () -> Unit) {
-    TopBarButton(MiuixIcons.Glass.Normal.Add, stringResource(TextR.string.text_add_domain), onClick, LocalZlibGlass.current)
+    TopBarButton(ZlibIcons.Add, stringResource(TextR.string.text_add_domain), onClick, LocalZlibGlass.current)
 }
 
 @Composable
 fun ZlibProbeDomainsButton(enabled: Boolean, onClick: () -> Unit) {
     TopBarButton(
-        MiuixIcons.Glass.Normal.Refresh, stringResource(TextR.string.text_check_all_domains), onClick, LocalZlibGlass.current,
+        ZlibIcons.Refresh, stringResource(TextR.string.text_check_all_domains), onClick, LocalZlibGlass.current,
         enabled = enabled,
         tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
@@ -402,7 +387,6 @@ fun ZlibProbeDomainsButton(enabled: Boolean, onClick: () -> Unit) {
 @Composable
 fun ZlibBookFavoriteButton(saved: Boolean?, busy: Boolean, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val icons = MiuixIcons.Glass.Normal
     val enabled = saved != null && !busy
     val state = stringResource(when {
         busy -> TextR.string.text_syncing_favorites
@@ -411,7 +395,7 @@ fun ZlibBookFavoriteButton(saved: Boolean?, busy: Boolean, onClick: () -> Unit) 
         else -> TextR.string.text_favorite_status_unknown
     })
     TopBarButton(
-        icon = if (saved == true) icons.FavoriteFill else icons.FavoriteOutline,
+        icon = if (saved == true) ZlibIcons.FavoriteFill else ZlibIcons.FavoriteOutline,
         description = stringResource(when (saved) {
             true -> TextR.string.text_remove_from_favorites
             false -> TextR.string.text_add_to_favorites
@@ -497,8 +481,6 @@ private fun ZlibBottomBar(
             backdrop = backdrop,
             defaultWindowInsetsPadding = false,
             modifier = Modifier.widthIn(max = barWidth),
-            style = GlassDefaults.style(zlibIsDark()),
-            stroke = if (backdrop != null) zlibGlassStroke() else null,
             shadow = GlassShadows.Float.takeIf { backdrop != null },
         )
     }

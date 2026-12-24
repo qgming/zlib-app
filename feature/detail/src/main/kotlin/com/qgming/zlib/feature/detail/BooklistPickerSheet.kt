@@ -1,9 +1,12 @@
 package com.qgming.zlib.feature.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,9 +23,9 @@ import com.qgming.zlib.core.common.R as TextR
 import com.qgming.zlib.core.designsystem.ZlibBooklistChoice
 import com.qgming.zlib.core.designsystem.ZlibBooklistNameField
 import com.qgming.zlib.core.designsystem.ZlibBooklistSheetNote
-import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibLoading
 import com.qgming.zlib.core.designsystem.ZlibLoadingStatus
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibSheetAddButton
 import com.qgming.zlib.core.designsystem.ZlibSheetBackButton
 import com.qgming.zlib.core.designsystem.ZlibSheetCloseButton
@@ -35,7 +38,7 @@ internal fun BooklistPickerSheet(state: BooklistPickerState, viewModel: Booklist
     val busy = state.request != null
     val canCreate = !busy && (state.needsVerification || state.title.isNotBlank())
     val showCreateButton = !state.formOpen && state.request != PickerRequest.Load && state.loadError == null
-    ZlibGlassBottomSheet(
+    ZlibScrollableGlassBottomSheet(
         show = state.open,
         title = stringResource(if (state.formOpen) TextR.string.text_create_booklist else TextR.string.text_add_to_booklist),
         onDismiss = viewModel::dismiss,
@@ -69,32 +72,35 @@ internal fun BooklistPickerSheet(state: BooklistPickerState, viewModel: Booklist
             })
             else -> null
         },
-    ) {
+    ) { sheetPadding ->
         if (state.open) {
             when {
-                state.request == PickerRequest.Load -> ZlibLoading()
-                state.loadError != null -> ZlibStateCard(
-                    title = stringResource(TextR.string.text_cannot_load, stringResource(TextR.string.text_my_booklists)),
-                    message = state.loadError.userMessage(),
-                    onAction = if (state.loadError == AppError.NotLoggedIn) null else viewModel::retryList,
-                )
-                state.formOpen -> CreateBooklistForm(state, viewModel)
-                else -> BooklistChoices(state, viewModel)
+                state.request == PickerRequest.Load -> Box(Modifier.fillMaxWidth().padding(sheetPadding)) { ZlibLoading() }
+                state.loadError != null -> Box(Modifier.fillMaxWidth().padding(sheetPadding)) {
+                    ZlibStateCard(
+                        title = stringResource(TextR.string.text_cannot_load, stringResource(TextR.string.text_my_booklists)),
+                        message = state.loadError.userMessage(),
+                        onAction = if (state.loadError == AppError.NotLoggedIn) null else viewModel::retryList,
+                    )
+                }
+                state.formOpen -> CreateBooklistForm(state, viewModel, sheetPadding)
+                else -> BooklistChoices(state, viewModel, sheetPadding)
             }
         }
     }
 }
 
 @Composable
-private fun BooklistChoices(state: BooklistPickerState, viewModel: BooklistPickerViewModel) {
+private fun BooklistChoices(state: BooklistPickerState, viewModel: BooklistPickerViewModel, contentPadding: PaddingValues) {
     val listState = rememberLazyListState()
     LaunchedEffect(viewModel, listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
             .collect(viewModel::showPreviews)
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
         state = listState,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state.lists.isEmpty()) {
@@ -113,10 +119,10 @@ private fun BooklistChoices(state: BooklistPickerState, viewModel: BooklistPicke
 }
 
 @Composable
-private fun CreateBooklistForm(state: BooklistPickerState, viewModel: BooklistPickerViewModel) {
+private fun CreateBooklistForm(state: BooklistPickerState, viewModel: BooklistPickerViewModel, contentPadding: PaddingValues) {
     val busy = state.request != null
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ZlibBooklistNameField(state.title, enabled = !busy && !state.needsVerification, onNameChange = viewModel::editTitle)

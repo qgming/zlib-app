@@ -23,8 +23,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.ExpandList
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** A single button silhouette with separate version selection and current-file download actions. */
@@ -57,7 +55,7 @@ fun ZlibBookDownloadButton(
             insideMargin = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
-            Icon(MiuixIcons.Glass.Normal.ExpandList, contentDescription = null, modifier = Modifier.size(24.dp))
+            Icon(ZlibIcons.ExpandList, contentDescription = null, modifier = Modifier.size(24.dp))
         }
         Button(
             onClick = onDownload,

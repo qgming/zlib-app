@@ -25,20 +25,16 @@ import com.qgming.zlib.core.common.R as TextR
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Share
-import top.yukonga.miuix.kmp.icon.glass.Theme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun ZlibShareButton(enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     TopBarButton(
-        icon = MiuixIcons.Glass.Normal.Share,
+        icon = ZlibIcons.Share,
         description = stringResource(TextR.string.text_share_action),
         onClick = onClick,
         glass = LocalZlibGlass.current,
-        modifier = Modifier.size(48.dp),
         enabled = enabled,
         tint = if (enabled) colors.onSurface else colors.onSurfaceVariantSummary,
     )
@@ -48,13 +44,12 @@ fun ZlibShareButton(enabled: Boolean = true, onClick: () -> Unit) {
 fun ZlibShareThemeButton(dark: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     TopBarButton(
-        icon = MiuixIcons.Glass.Normal.Theme,
+        icon = ZlibIcons.Theme,
         description = stringResource(
             if (dark) TextR.string.text_share_theme_switch_light else TextR.string.text_share_theme_switch_dark,
         ),
         onClick = onClick,
         glass = LocalZlibGlass.current,
-        modifier = Modifier.size(48.dp),
         enabled = enabled,
         tint = if (enabled) colors.onSurface else colors.onSurfaceVariantSummary,
     )

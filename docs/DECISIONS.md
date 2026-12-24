@@ -1529,3 +1529,109 @@ GitHub 未认证 API 的主限额按出口 IP 共享；使用 VPN 时，多个�
 正文与署名分别使用 `core:common` 的中英文资源，随应用有效语言切换；中文为「警惕那些阻止你接触信息的人，因为他内心深处想成为你的主人」／「— 普拉文·拉尔」，英文保留用户提供的原文「Beware of he who would deny you access to information, for in his heart he dreams himself your master」／「— Pravin Lal」。正文按正文样式和 1.65 倍行高换行，正文后留出 12dp，署名右对齐并使用次级文字色。卡片是纯本地静态内容，不新增 EAPI/PAPI 请求、账号凭据、持久化、点击、复制或遥测；不改变 ADR-130 的下载拦截与错误映射。
 
 构建版本递增为 `1.5.4`／`versionCode=12`，沿用包名和原签名。`docs/releases/v1.5.4.md` 以已发布 1.5.3 为基线，包含 ADR-130 的搜索序号、不可下载识别、下载管理批量恢复／额度重试、详情文字复制，以及本 ADR 的版权受限引用卡片。用户于 2026-12-02 明确要求提交全部修改并把最新版发布到 GitHub Release；本地正式通用包与完整验证已完成，提交、标签和公开资产核验结果记录于 `RELEASING.md` 与 `TESTING.md`。
+
+---
+
+## ADR-132：升级 Miuix `0.9.5-rc06` 与工具链，统一首页 Glass 背景采样与设置页短提示
+
+**状态**：接受（2026-12-24）；修订 ADR-116、ADR-064/067 与工具链版本声明。
+
+**背景**：Miuix 已发布 `0.9.5-rc06`（迁移至 Compose `1.13.0` 稳定版，并用 `miuix-icons-symbol` 替代旧 `miuix-icons` / `miuix-glass-icons`），同时 AGP `9.5.3`、Kotlin `2.5.0`、KSP `2.3.16`、Hilt `2.61` 与 `activity-compose 1.13.1` 均已就绪。此前 `ZlibAppShell` 内层每个首页 Tab 页面各自又嵌套了一层 `ZlibOverlayHost`，形成多层重叠 `layerBackdrop` 捕获与多余离屏缓冲开销；`rememberLayerBackdrop` 未传入明确的底色回退；设置页的 `SettingsScreen` 仍使用顶部 `ZlibStateCard` 展示旧内联 `notice`，与 ADR-067 全站统一 `ZlibToastHost` 不一致。
+
+**决策**：
+- 升级 `gradle/libs.versions.toml` 与 `AGENTS.md` 工具链：`agp 9.5.3`、`kotlin 2.5.0`、`ksp 2.3.16`、`hilt 2.61`、`activityCompose 1.13.1`、`composeTest 1.13.0`、`miuix 0.9.5-rc06`；保持 `android.builtInKotlin=false` 与 `android.newDsl=false`，并在根 `build.gradle.kts` 中将未遮蔽的 `org.jetbrains.kotlin:kotlin-metadata-jvm` 对齐到 Kotlin `2.5.0` 以匹配 Hilt `2.61` 聚合注解处理。
+- `:core:designsystem` 移除已废弃的 `miuix-icons` 与 `miuix-glass-icons`，改用 `top.yukonga.miuix.kmp:miuix-icons-symbol`，新增集中图标注册表 `ZlibIcons`（惰性缓存 `VariableSymbol.toImageVector()`）；`zlibGlassStroke()` 改用 `GlassEdgeStrokes.forTheme(zlibIsDark())`。
+- `ZlibOverlayHost` 通过 `LocalHasZlibOverlayHost` 去重，位于外层宿主（如首页 `ZlibAppShell`）内部的子页面直接复用外层 Glass 玻璃背景采样，避免双层嵌套 `layerBackdrop`；`ZlibAppShell` 与 `ZlibOverlayHost` 的 `rememberLayerBackdrop` 显式传入主题底色。预览页与隔离进程人机验证页继续禁用玻璃背景采样（ADR-088/110）。
+- `SettingsScreen` 移除顶部旧内联 `notice` 卡片，改为与其他页面一致的 `ZlibToastHost(viewModel.events, key = state.account?.id)` 短提示。
+
+---
+
+## ADR-133：下载通道提速与健壮性增强（IPv4 优先 DNS、异步缓冲管线、匿名 CDN 分段加速与交付降耗）
+
+**状态**：接受（2026-12-24）；细化 ADR-050/103/128/129 的下载传输、完整性校验与通知刷新实现，不改变串行单任务队列与安全红线。
+
+**背景**：大量用户反馈跨国／国内网络环境下图书下载缓慢、偶发假死或大文件收尾卡顿。排查定位到六类瓶颈：(1) 移动端存在大量不可达或高延迟 IPv6 路由，导致 TCP 建连回退耗时；(2) `StreamCopy` 使用同步 32 KiB 串行读写，大文件单连接吞吐低且无读停滞看门狗；(3) 单 TCP 连接在跨境高丢包链路上受单流拥塞窗口限制；(4) 断点续传恰好已完成全部字节时服务端返回 HTTP 416 `bytes */N`，原逻辑直接清空 `.part` 重下；(5) 新鲜下载完成后经 SAF 二次全量重读计算 SHA-256、重命名后再第三次全量重读，且进度期间频繁写 Room；(6) `DownloadService` 1 秒通知心跳在空闲期也持续空转，非 HTML 格式未拒绝夹带的 HTML 错误页。
+
+**决策**：
+- **IPv4 优先 DNS（`PreferIpv4Dns`）**：在全局 EAPI 客户端、匿名下载客户端与匿名图片客户端中将 IPv4 地址排在 IPv6 之前并保留完整 IPv6 回退，避免无效 IPv6 建连黑洞；保持 `ConnectionPool(8, 2, MINUTES)` 连接复用。
+- **异步双缓冲 `StreamCopy` 与停滞看门狗**：升级为 128 KiB 缓冲池 + 有界异步 `Channel` 生产者／消费者管线与 256 KiB 写入缓冲；支持单流实时增量计算 SHA-256 及 30 秒无新字节看门狗（超时主动中断连接并抛出可重试的 `DownloadReadException`）。
+- **匿名 CDN 安全分段并发加速（`SegmentedDownloader`）**：保持任务队列串行并发 1 不变；仅对明确无凭据的匿名 CDN `HTTP 200` 响应（`!eapi`、总大小 ≥ 4 MiB、响应包含 `Accept-Ranges: bytes` 及强 `ETag`、本地剩余空间充足）启用最多 4 路 Range 并发分段写入应用私有临时暂存文件，随后一次性流式写入 SAF `.part` 并计算 SHA-256。第 0 段复用已打开的 HTTP 200 连接，第 1 段同步探测 Range 能力；若 CDN 拒绝 206、限流（如 429）或 `ETag` 不一致，第 0 段无缝继续单流完成，不浪费已建立连接。严格校验标准 HTTPS 且不携带任何账号 Cookie 或 `remix-*` 头；所有子请求注册至线程安全集合以保证暂停／取消原子中止。
+- **HTTP 416 完成态恢复与扩展魔数嗅探**：收到 416 且 `Content-Range: bytes */N` 与本地 `.part` 大小、强 `ETag`（如服务端返回）、图书头校验及 SHA-256 完全一致时直接进入安全交付流程，不再误丢已下完文件；`looksLikeBook` 扩至 64 字节嗅探，拒绝非 HTML 电子书格式夹带 HTML 错误页（含 UTF-8 BOM），并补充 `cbz`/`zip`/`djvu`/`rar`/`cbr` 校验。
+- **交付与持久层降耗**：新鲜流式下载已实时算出 SHA-256 且 SAF `renameDocument` 原子成功后若 `statSize` 与预期字节一致，跳过多余的全文件 SAF 重读（`Copy` 回退及进程崩溃 `recover()` 仍强制全量 SHA-256 校验，完整性不降级）；`DownloadRunner` 在 `DOWNLOADING` 期间将 Room 进度写入节流至 500ms（状态跃迁与完成字节立即落库），通知进度保持实时更新；`DownloadService` 仅在队列活跃执行期间启动 1 秒通知心跳，队列空闲立即停止。
+
+---
+
+## ADR-134：搜索筛选并发拉取、书架封面本地缓存优先、本机扫描减频与统一 Coil 3 图片缓存
+
+**状态**：接受（2026-12-24）；细化 ADR-069/114/120 的网络与缓存效率，不改变任何接口契约或安全边界。
+
+**决策**：
+- `EapiClient.searchFilterOptions()` 将 `/eapi/info/languages` 与 `/eapi/info/extensions` 改为 `coroutineScope` 并发请求，任意一方失败时自动取消另一方，缩短首次打开搜索筛选的等待耗时。
+- `LibraryRepository` 通过 `withCoverCache(...)` 接入 Room `BookDao` 封面查表（在 `AppModules` 装配，不向 `:feature:library` 暴露 `:core:database` 类型）；`LibraryViewModel.loadCover()` 优先命中已缓存封面避免多余 `/eapi/book/{id}/{hash}` 请求，并将补图后的状态更新以 40ms 防抖批量合并，减少列表重复重组。
+- `LocalFilesRepository.enrich()` 使用最新原子快照 `AtomicReference` 传递待交付清单，并将 `settings.read()` 的目录一致性校验收敛至启动及每次 100ms 批次提交前，避免大目录解析每个 EPUB 都重复读 DataStore。
+- `ZlibApplication` 为 `SingletonImageLoader` 与 `commentAvatarLoader` 共享同一份惰性初始化的 Coil 3 内存缓存（25% 堆内存）与磁盘缓存（150 MiB，单 `DiskCache` 实例独占 `image_cache` 目录避免双实例锁冲突），匿名图片 `OkHttpClient` 接入 `PreferIpv4Dns`、连接池与幂等连接失败重试，保持零凭据与标准 HTTPS 跳转校验不变。
+
+---
+
+## ADR-135：空心书架导航图标、原生 Glass 顶栏切换器与渐进模糊底部抽屉
+
+**状态**：接受（2026-12-24）；按用户真机反馈细化 ADR-047/073/116/132 的底部图标、首页／书架顶栏分段切换与底部面板。
+
+**决策**：
+- **底部书架空心图标**：新增 `ZlibIcons.BookshelfOutline`（28dp 视口、圆头线框风格，与发现页 `Notes` 和设置页 `Settings` 的空心线条保持一致），替换底栏 `ZlibTab.Library` 的实心书本图标。
+- **顶栏分段切换器适配最新 Glass**：`ZlibTopBarTabs` 改用 Miuix `0.9.5-rc06` `GlassSegmentedTabRow` 原生 `material()`、`stroke()` 与 `GlassShadows.Float`，固定 `surfaceAlpha = 1f`（不再在未滚动时降为 `0f`），使其在发现页「热门 / 推荐」与书架页「本机 / 收藏」静止与滚动时均呈现完整液态玻璃层次；同步移除 `GlassTopAppBar` 与 `GlassNavigationBar` 上过时的手动 `style`/`stroke` 覆盖，让框架默认主题参数生效。
+- **底部抽屉渐进模糊与顶部浮动顶栏**：`ZlibOverlays` 新增 `ZlibScrollableGlassBottomSheet`，启用 `GlassBottomSheet(..., progressiveBlur = true)` 原生渐进模糊、浮动玻璃标题栏及默认 `containerColor`／`insideMargin`；向上滚动抽屉内容时列表与表单自然滑入半透明渐进模糊顶栏之后，视觉体验与页面顶部 `GlassTopAppBar` 一致。所有可滚动抽屉（域名切换、添加域名、添加账号、加入／新建书单、下载格式选择、搜索筛选、版本更新日志）接入 `ZlibScrollableGlassBottomSheet` 并把 `sheetPadding` 传给内部滚动容器；短静态操作抽屉（`ZlibGlassBottomSheet`）统一委托同一渐进模糊基底，仍由设计系统统一消费安全区与 16dp 底部留白（ADR-047）。
+
+---
+
+## ADR-136：下载域名健康评估、DiamWall 误判修正与慢速自动切镜
+
+**状态**：接受（2026-12-24）；细化 ADR-111/115/133 的域名排序与下载容错，参考 `heartleo/zlib` 与开源下载器镜像轮换实践，严格遵守 ADR-052 锁定语义与 AGENTS.md §3 安全红线。
+
+**背景**：真机与开源社区调研显示「域名能进但下载很慢／偶发失败」主要来自五点：(1) `DownloadEngine` 将包含 `Server: DiamWall` 或 `Set-Cookie: __diamwall=` 的正常 200 JSON 响应或跨主机 302 CDN 重定向误判为 DiamWall 拦截（`heartleo/zlib` 已明确指出通过校验的响应同样可能携带该响应头）；(2) 域名体检仅测量 `/eapi/info/domains` 极小 JSON 的 RTT，无法反映实际下载吞吐或 `/eapi/book/.../file` 是否被限速／拦截；(3) 镜像已进入但在传输阶段长期低速（如数 KB/s）时既不触发 30 秒停滞超时，也不尝试其它健康镜像；(4) 下载遇到 `DomainBlocked` 或连续网络／5xx 失败时仅在原坏镜像重试；(5) 分段并发下载 4 MiB 门槛过高，多数 1–4 MiB EPUB 无法受益。
+
+**决策**：
+- **修正 `DownloadEngine.isDiamwallChallenge`**：仅在 HTTP 513/517、携带 DiamWall 标记的同主机自重定向（或缺失 `Location`）、非 2xx 响应，或携带 DiamWall 标记的 `text/html` 页面时判为 `DomainBlocked(DIAMWALL)`；放行携带该响应头的跨主机 302 CDN 重定向与正常 200 JSON／文件响应。
+- **内存态下载健康与吞吐评估（`MirrorDownloadHealth`）**：仅在进程内存记录各镜像的实测下载吞吐 EWMA（30 分钟有效）与慢速／失败／拦截冷却（15 分钟有效），不落盘；在 `AppModule` 网络变化回调（如切换 Wi-Fi／移动网络或开关 VPN）中与验证 Cookie 一并清空。无下载历史时完全保持原 RTT 排序；有实测数据时，对高速镜像给予正向加权，对冷却期内的慢速／失败／拦截镜像施加显著惩罚，影响自动选路与启动候选优先级，但不改动域名卡片展示的实测 RTT 毫秒数。
+- **持续低速检测与自动切镜**：在自动切换开启且存在未尝试的允许镜像时，为 `StreamCopy` 与 `SegmentedDownloader` 启用 `SlowTransferPolicy`（10 秒预热后，若 10 秒窗口平均速率持续低于 24 KiB/s 且剩余字节 ≥ 256 KiB，主动中止连接并抛出 `SlowTransferException`）。`DownloadRunner` 捕获低速、下载期 `DomainBlocked` 或连续可重试网络／5xx 失败后，调用 `DomainRepository.switchToAlternativeHealthyHost(exclude)` 切换至其它健康允许镜像并保留账号凭据（单任务最多切镜 2 次）；若用户已锁定域名（`lockedHost != null`），绝不自动切换（遵守 ADR-052），且绝不选择未在 allowlist 中的未知发现域（遵守 ADR-102）。
+- **降低匿名 CDN 分段门槛与优化默认探测序**：`SegmentedDownloader` 默认门槛由 `4 MiB / 1 MiB` 调整为 `1 MiB / 512 KiB`（仍严格要求 `!eapi`、HTTP 200、`Accept-Ranges: bytes`、强 `ETag` 与零凭据），覆盖大多数中等体积 EPUB/PDF；调整 `DomainPolicy.DEFAULT_PROBE_HOSTS` 中段顺序，保留全部 17 个官方与 34 个社区镜像不变。
+
+---
+
+## ADR-137：修正详情顶栏分享按钮尺寸，重构下载管理排版与切镜解析专属提示语
+
+**状态**：接受（2026-12-24）；按用户真机反馈修正 ADR-101/114 的分享按钮尺寸，并细化 ADR-050/128/129/136 的下载管理卡片排版与进程内存态阶段提示。
+
+**背景**：真机验收发现两类界面与反馈体验问题：(1) `ZlibShareButton` 与 `ZlibShareThemeButton` 向 `TopBarButton` 传入了额外的 `Modifier.size(48.dp)`，覆盖了 Miuix `GlassIconButton` 默认 `GlassTopAppBarDefaults.ButtonSize`，导致图书详情顶栏右侧分享按钮明显大于相邻的收藏按钮；(2) 下载管理卡片将标题、解析等待与进度条全部挤在右侧两个 48dp 操作按钮左侧窄列中，解析等待、自动切镜（慢速／不可用）、重新解析和重试倒计时缺乏清晰专属文案，用户难以判断应用是否在主动切换镜像，暂停／切换时进度条消失也让用户误以为已下进度丢失。
+
+**决策**：
+- **统一顶栏分享与主题切换按钮尺寸**：移除 `ZlibShareButton` 与 `ZlibShareThemeButton` 的额外 `Modifier.size(48.dp)`，与收藏、返回、搜索、下载、历史、添加、体检等全部 `TopBarButton` 使用同一 Miuix 原生尺寸。
+- **内存态下载阶段（`DownloadPhase` / `DownloadPhases`）与中英文专属文案**：沿用 ADR-128 `DownloadSpeeds` 的纯内存模式（不改 Room 表结构、不落盘），在 `DownloadItem` 增加只读瞬态字段 `livePhase`，由 `DownloadRunner` 在以下阶段实时上报并在传输首字节或任务停止时立即清除：普通解析（`正在通过 %1$s 解析下载地址…`／`正在解析下载地址…`）、下载较慢自动切镜（`当前线路下载较慢，正在切换更快的镜像…`）、镜像不可用切镜（`当前镜像不可用，正在切换其他镜像…`）、切换后重新解析（`已切换至 %1$s，正在重新解析下载地址…`）、网络波动倒计时重试（`网络波动，%1$d 秒后自动重试（%2$d/%3$d）…`）、额度耗尽自动切换账号与会话重新验证；同步提供完整英文资源。仅展示公开镜像裸主机名，绝不暴露签名参数或凭据。前台通知同步读取同一 `DownloadPhases` 状态，在阶段切换时立即刷新通知文字。
+- **优化下载管理页面与卡片两层排版**：保持 ADR-050 的 24dp 卡片圆角、无封面、右侧水平排列 ≥48dp 纯图标操作（主操作与移除图标区分语义色阶）与顶部云端历史入口，以及 ADR-124/128/130 的排序、实时速度与「全部下载」按钮。卡片改为清晰两层结构：上层左侧为加粗书名及紧凑格式胶囊／作者（已完成项显示「已完成」+ 格式胶囊 + 文件大小），右侧为纯图标操作区；下层全宽展示语义色圆角状态提示条（带 16dp 紧凑旋转指示器，区分普通解析／切镜切换／新镜重解析／失败原因及紧凑「查看原因」入口）、全宽圆角进度条（支持未知总量不确定进度条，切换／暂停／重试期间保留已下载进度条与百分比）以及使用等宽数字且在大字号下自动换行的速度／进度信息行；分组标题附带柔和数量计数并优化空态圆角与失败原因底部面板上下文。
+
+---
+
+## ADR-138：2026-12-24 内置域名全量双路审计与启动后台测速自动切快域
+
+**状态**：接受（2026-12-24）；更新 ADR-107/111 的内置镜像目录，修订 ADR-115 的启动后台探测切换策略，保持 ADR-052 锁定语义与 ADR-102 allowlist 边界不变。
+
+**背景**：距离 2026-11-26 初次双路审计已过去一个月，部分内置域已失效（`z-lib.fm` 证书自 2026-11-12 过期、`zlib.re` 已被官方下线并跳转至其他站、`ireadhuang.sbs` TLS 失败／NXDOMAIN、`adsblaze.com` 返回非 EAPI 网页）；同时官方 `/eapi/info/domains/singlelogin` 与公开公告新增了一批直连与 VPN 双路均可用的新官方镜像。此外，ADR-115 规定启动进入主壳后后台探测仅收集延迟权重、绝不切换活跃域，导致启动若先命中高延迟镜像（如 1500–2500ms）时，即便后台随后测出 200ms 级别的更快镜像也不会切换，用户在整个会话期间继续停留在慢域上。
+
+**决策**：
+- **内置目录更新为 34 个官方 + 32 个社区（共 66 个，详细审计见 `docs/MIRROR_AUDIT.md`）**：
+  - 移除 4 个已确认不可用的旧域名：官方 `z-lib.fm`、`zlib.re`，社区 `ireadhuang.sbs`、`adsblaze.com`。
+  - 新增 19 个来源自官方 `/eapi/info/domains/singlelogin` 与官方公告（Lib-Talk / open-slum）、且经严格 TLS 实测 `/eapi/info/domains`（HTTP 200 `success:1`）及 `/eapi/book/most-popular`（100 本全球书目）双端验证的官方镜像：
+    - 6 个 VPN + 直连双路均可用的官方镜像：`librella.tw`、`lexlib.tw`、`lexlib.fi`、`bookabooki.fi`、`librella.fi`、`bookabooki.tw`；
+    - 4 个常规官方镜像：`z-lib.fo`、`z-library.hn`、`z-lib.bz`、`library-access.sk`；
+    - 9 个低延迟官方区域入口（提供完整全球 EAPI 书目）：`japanese-books.sk`、`urdu-books.sk`、`thai-books.sk`、`frenchbooks.sk`、`german-books.sk`、`spanish-books.sk`、`italian-books.sk`、`portuguese-books.sk`、`czechbooks.sk`。
+  - 保留 15 个原有可用／可验证官方镜像（含 4 个 DiamWall 官方域置于默认探测末尾）与 32 个经复测仍可用的社区镜像（仍按精确主机授信，不扩充子域）。明确拒绝社区已知钓鱼／争议域（如 `z-library.biz`、`zlib.li`）进入 allowlist。
+  - `DomainPolicy.DEFAULT_PROBE_HOSTS` 按双路实测重新排序：7 个双路可用官方域最前，随后快速 VPN 官方域，4 个 DiamWall 域置于末尾。
+- **启动后后台探测在开启自动切换时自动切向更快健康镜像（修订 ADR-115）**：
+  - 启动首屏验证流程不变：先验证上次有效允许域，不可用且未锁定时并发探测并在首个健康允许域返回时立即进入主壳。
+  - 进入主壳后启动一次性后台探测（`DomainRepository.probeRemainingForRankingInBackground()`），按历史延迟与目录优先级并发探测剩余镜像，不做常驻轮询。
+  - 探测过程中每返回一个结果即实时更新内存态体检列表（便于进入域名管理时即时看到进度与延迟）；当自动切换开启（`lockedHost == null`）且新发现的健康允许镜像按有效延迟显著快于当前活跃域（领先至少 `150ms`）时，立即就地切换当前域并同步更新活跃会话域名（保留 Cookie，ADR-013），避免等待未响应域超时；整轮后台探测完成后，再统一持久化发现主机与延迟权重，并基于完整结果集（含启动活跃域自身延迟）执行 `applyBestHost(_checks.value)`，收敛到单轮实测最快的健康允许镜像。
+  - 若用户已关闭自动切换（`lockedHost != null`，ADR-052），后台探测仅刷新延迟列表与权重，绝不切换当前域；若探测期间用户手动切换域名、触发手动体检或修改自动切换开关，`mutationEpoch` 递增并取消后台任务，绝不覆盖用户操作；未知跳转发现域仍不纳入自动切换（ADR-102）。
+
+
+
+

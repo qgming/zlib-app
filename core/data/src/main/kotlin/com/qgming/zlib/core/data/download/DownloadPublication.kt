@@ -24,6 +24,7 @@ internal interface DownloadPublicationFiles {
     fun read(uri: String): InputStream
     fun write(uri: String): OutputStream
     fun delete(uri: String): Boolean
+    fun sizeOf(uri: String): Long? = null
 }
 
 internal class DownloadPublication(
@@ -66,7 +67,8 @@ internal class DownloadPublication(
             if (part.supportsRename) {
                 val renamed = files.rename(part, pending.targetName)
                 if (renamed != null) {
-                    if (fileSha256(files.read(renamed), pending.totalBytes) != pending.sha256) {
+                    val fastStatMatches = sourceVerified && files.sizeOf(renamed) == pending.totalBytes
+                    if (!fastStatMatches && fileSha256(files.read(renamed), pending.totalBytes) != pending.sha256) {
                         throw IOException("The renamed download does not match the temporary file")
                     }
                     return complete(pending, renamed)
@@ -212,4 +214,8 @@ internal class SafDownloadPublicationFiles(private val resolver: ContentResolver
     override fun write(uri: String): OutputStream = resolver.openOutputStream(uri.toUri(), "wt") ?: throw FileNotFoundException("The download document is not writable")
 
     override fun delete(uri: String): Boolean = DocumentsContract.deleteDocument(resolver, uri.toUri())
+
+    override fun sizeOf(uri: String): Long? = runCatching {
+        resolver.openFileDescriptor(uri.toUri(), "r")?.use { it.statSize }?.takeIf { it >= 0L }
+    }.getOrNull()
 }

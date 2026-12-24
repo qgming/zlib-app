@@ -35,8 +35,7 @@ dependencies {
 
     api(libs.miuix.ui)
     api(libs.miuix.preference)
-    api(libs.miuix.icons)
-    api(libs.miuix.glass.icons)
+    api(libs.miuix.icons.symbol)
     api(libs.miuix.material)
     api(libs.miuix.squircle)
     api(libs.miuix.blur)

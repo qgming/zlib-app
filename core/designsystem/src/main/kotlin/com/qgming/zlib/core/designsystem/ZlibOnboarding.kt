@@ -46,9 +46,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.FolderFill
-import top.yukonga.miuix.kmp.icon.glass.NoNetwork
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val OnboardingMaxWidth = 440.dp
@@ -177,7 +174,7 @@ fun ZlibDirectoryWelcomeScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.Normal.FolderFill,
+                                imageVector = ZlibIcons.FolderFill,
                                 contentDescription = null,
                                 tint = colors.primary,
                                 modifier = Modifier.size(24.dp),
@@ -324,7 +321,7 @@ fun ZlibStartupFailedScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.Normal.NoNetwork,
+                                imageVector = ZlibIcons.NoNetwork,
                                 contentDescription = null,
                                 tint = colors.error,
                                 modifier = Modifier.size(22.dp),

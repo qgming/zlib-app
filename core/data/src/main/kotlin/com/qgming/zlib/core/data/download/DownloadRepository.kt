@@ -52,11 +52,17 @@ class DownloadRepository @Inject constructor(
     private val localFiles: LocalFilesRepository,
     private val settings: SettingsStore,
     speeds: DownloadSpeeds,
+    phases: DownloadPhases,
 ) {
     private val downloads = database.downloadDao()
     private val books = database.bookDao()
 
-    val queue: Flow<List<DownloadItem>> = combine(downloads.observeAll(), speeds.speed, ::downloadDisplayItems)
+    val queue: Flow<List<DownloadItem>> = combine(
+        downloads.observeAll(),
+        speeds.speed,
+        phases.phase,
+        ::downloadDisplayItems,
+    )
 
     /** Default enqueue never silently duplicates a readable file already in the download tree. */
     suspend fun enqueue(book: Book): AppResult<Unit> = enqueue(book, forceRedownload = false)

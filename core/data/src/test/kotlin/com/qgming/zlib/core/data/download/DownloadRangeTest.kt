@@ -2,8 +2,10 @@ package com.qgming.zlib.core.data.download
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DownloadRangeTest {
     @Test
@@ -129,5 +131,48 @@ class DownloadRangeTest {
             CompletionCheck.UnknownTotal(40),
             DownloadRange.completion(DownloadCheck.Restart(null), 0, 40),
         )
+    }
+
+    @Test
+    fun `parseUnsatisfiableTotal parses valid 416 headers and rejects malformed values`() {
+        assertEquals(12345L, DownloadRange.parseUnsatisfiableTotal("bytes */12345"))
+        assertEquals(1L, DownloadRange.parseUnsatisfiableTotal("BYTES */1"))
+        assertNull(DownloadRange.parseUnsatisfiableTotal(null))
+        assertNull(DownloadRange.parseUnsatisfiableTotal("bytes */0"))
+        assertNull(DownloadRange.parseUnsatisfiableTotal("bytes */*"))
+        assertNull(DownloadRange.parseUnsatisfiableTotal("bytes 0-99/100"))
+    }
+
+    @Test
+    fun `segmentRanges splits large totals contiguously and returns empty for small files`() {
+        assertEquals("bytes=0-1023", DownloadRange.rangeHeader(0, 1023))
+        assertEquals(emptyList(), DownloadRange.segmentRanges(totalBytes = 1024L, maxSegments = 4, minSegmentBytes = 1024L))
+
+        val ranges = DownloadRange.segmentRanges(totalBytes = 10_000_000L, maxSegments = 4, minSegmentBytes = 1024L * 1024L)
+        assertEquals(4, ranges.size)
+        assertEquals(0L, ranges.first().first)
+        assertEquals(9_999_999L, ranges.last().last)
+        for (i in 1 until ranges.size) {
+            assertEquals(ranges[i - 1].last + 1L, ranges[i].first)
+        }
+    }
+
+    @Test
+    fun `looksLikeBook rejects html error pages for non-html formats and accepts valid headers`() {
+        val htmlPage = "  \n<!DOCTYPE html><html><body>Error</body></html>".toByteArray()
+        val bomHtml = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "<html lang=\"en\">".toByteArray()
+
+        assertFalse(DownloadEngine.looksLikeBook(htmlPage, "mobi"))
+        assertFalse(DownloadEngine.looksLikeBook(htmlPage, "txt"))
+        assertFalse(DownloadEngine.looksLikeBook(htmlPage, "azw3"))
+        assertFalse(DownloadEngine.looksLikeBook(bomHtml, "epub"))
+        assertFalse(DownloadEngine.looksLikeBook(htmlPage, "fb2"))
+        assertTrue(DownloadEngine.looksLikeBook(htmlPage, "html"))
+
+        assertTrue(DownloadEngine.looksLikeBook("PK\u0003\u0004book".toByteArray(), "epub"))
+        assertTrue(DownloadEngine.looksLikeBook("%PDF-1.7\n".toByteArray(), "pdf"))
+        assertTrue(DownloadEngine.looksLikeBook("<?xml version=\"1.0\"?><FictionBook>".toByteArray(), "fb2"))
+        assertTrue(DownloadEngine.looksLikeBook("AT&TFORM".toByteArray(), "djvu"))
+        assertFalse(DownloadEngine.looksLikeBook("not-djvu".toByteArray(), "djvu"))
     }
 }

@@ -41,10 +41,6 @@ import com.qgming.zlib.core.common.R as TextR
 import com.qgming.zlib.core.model.BookComment
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Contacts
-import top.yukonga.miuix.kmp.icon.glass.LikeSelected
-import top.yukonga.miuix.kmp.icon.glass.Messages
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The app provides a dedicated anonymous loader; never fall back to a session client. */
@@ -93,7 +89,7 @@ private fun CommentAvatar(url: String?) {
         Modifier.size(36.dp).clip(CircleShape).background(colors.onSurfaceVariantSummary.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(MiuixIcons.Glass.Normal.Contacts, contentDescription = null, modifier = Modifier.size(19.dp), tint = colors.onSurfaceVariantSummary)
+        Icon(ZlibIcons.Contacts, contentDescription = null, modifier = Modifier.size(19.dp), tint = colors.onSurfaceVariantSummary)
         val loader = LocalZlibCommentAvatarLoader.current
         if (url != null && loader != null) {
             val context = LocalPlatformContext.current
@@ -130,12 +126,12 @@ private fun CommentMetrics(replyCount: Int, likeCount: Int) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         CommentMetric(
-            MiuixIcons.Glass.Normal.Messages,
+            ZlibIcons.Messages,
             replyCount,
             pluralStringResource(TextR.plurals.comment_reply_count, replyCount, replyCount),
         )
         CommentMetric(
-            MiuixIcons.Glass.Normal.LikeSelected,
+            ZlibIcons.LikeSelected,
             likeCount,
             pluralStringResource(TextR.plurals.comment_like_count, likeCount, likeCount),
         )

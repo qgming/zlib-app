@@ -6,11 +6,14 @@ import com.qgming.zlib.core.data.crypto.KeystoreSecretCipher
 import com.qgming.zlib.core.data.crypto.SecretCipher
 import com.qgming.zlib.core.data.domain.AllowedHostRegistry
 import com.qgming.zlib.core.data.domain.DomainRepository
+import com.qgming.zlib.core.data.domain.MirrorDownloadHealth
+import com.qgming.zlib.core.data.library.LibraryRepository
 import com.qgming.zlib.core.data.session.DataStoreSessionStore
 import com.qgming.zlib.core.data.session.SessionManager
 import com.qgming.zlib.core.data.session.SessionStore
 import com.qgming.zlib.core.data.settings.DataStoreSettingsStore
 import com.qgming.zlib.core.data.settings.SettingsStore
+import com.qgming.zlib.core.database.BookDao
 import com.qgming.zlib.core.database.ZlibDatabase
 import com.qgming.zlib.core.network.CredentialStripInterceptor
 import com.qgming.zlib.core.network.DomainPolicy
@@ -21,6 +24,7 @@ import com.qgming.zlib.core.network.EapiJson
 import com.qgming.zlib.core.network.GitHubReleaseClient
 import com.qgming.zlib.core.network.PapiBooklistClient
 import com.qgming.zlib.core.network.PapiCommentsClient
+import com.qgming.zlib.core.network.PreferIpv4Dns
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -35,6 +39,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.room.Room
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 
 @Module
@@ -43,7 +48,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun domainVerificationCookies(@ApplicationContext context: Context, registry: AllowedHostRegistry): DomainVerificationCookies {
+    fun domainVerificationCookies(
+        @ApplicationContext context: Context,
+        registry: AllowedHostRegistry,
+        mirrorHealth: MirrorDownloadHealth,
+    ): DomainVerificationCookies {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val monitoring = AtomicBoolean(false)
         val cookies = DomainVerificationCookies(registry::isAllowed, {
@@ -52,9 +61,15 @@ object AppModule {
         if (connectivity != null) {
             monitoring.set(runCatching {
                 connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) = cookies.clear()
+                    override fun onAvailable(network: Network) {
+                        cookies.clear()
+                        mirrorHealth.clear()
+                    }
 
-                    override fun onLost(network: Network) = cookies.clear()
+                    override fun onLost(network: Network) {
+                        cookies.clear()
+                        mirrorHealth.clear()
+                    }
                 })
                 true
             }.getOrDefault(false))
@@ -120,7 +135,18 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun libraryRepository(api: EapiClient, bookDao: BookDao): LibraryRepository =
+        LibraryRepository.withCoverCache(api) { id, hash ->
+            bookDao.byId(id)
+                ?.takeIf { it.hash == hash && it.coverUrl.isNotBlank() }
+                ?.coverUrl
+        }
+
+    @Provides
+    @Singleton
     fun okHttpClient(registry: AllowedHostRegistry): OkHttpClient = OkHttpClient.Builder()
+        .dns(PreferIpv4Dns())
+        .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

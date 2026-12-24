@@ -18,6 +18,7 @@ import java.io.IOException
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -100,7 +101,7 @@ class LocalFilesRepository internal constructor(
         send(LocalFilesState(treeUri = tree, loading = true))
         val triggers = Channel<Unit>(Channel.CONFLATED)
         var latestBooks = knownBooks.first()
-        var latestPending = publications.first()
+        val latestPending = AtomicReference(publications.first())
         coroutineScope {
             val booksJob = launch {
                 knownBooks.drop(1).collect { books ->
@@ -110,7 +111,7 @@ class LocalFilesRepository internal constructor(
             }
             val pendingJob = launch {
                 publications.drop(1).collect { pending ->
-                    latestPending = pending
+                    latestPending.set(pending)
                     triggers.trySend(Unit)
                 }
             }
@@ -140,7 +141,7 @@ class LocalFilesRepository internal constructor(
                     }
                     val byUri = latestBooks.mapNotNull { book -> book.localUri?.let { it to book } }.toMap()
                     val previous = if (showRefreshing) emptyMap() else lastState.files.associateBy(::LocalFileVersion)
-                    val scanned = scan(tree, byUri, latestPending, previous)
+                    val scanned = scan(tree, byUri, latestPending.get(), previous)
                     val changed = scanned != lastState || showRefreshing
                     if (changed) {
                         enrichment?.cancelAndJoin()
@@ -151,7 +152,7 @@ class LocalFilesRepository internal constructor(
                     // A quiet polling pass must not repeatedly cancel a slow provider's read.
                     if (scanned.error == null && (changed || enrichment?.isActive != true)) {
                         enrichment = launch {
-                            enrich(scanned) { enriched ->
+                            enrich(scanned, pendingProvider = latestPending::get) { enriched ->
                                 lastState = enriched
                                 send(enriched)
                             }
@@ -192,8 +193,14 @@ class LocalFilesRepository internal constructor(
             LocalFilesState(treeUri = tree, error = AppError.Storage(error))
         }
 
-    private suspend fun enrich(state: LocalFilesState, emit: suspend (LocalFilesState) -> Unit) {
+    private suspend fun enrich(
+        state: LocalFilesState,
+        pendingProvider: () -> List<PendingDownloadPublication>,
+        emit: suspend (LocalFilesState) -> Unit,
+    ) {
         if (metadataReader === NoLocalFileMetadataReader) return
+        val tree = state.treeUri ?: return
+        if (settings.read().downloadTreeUri != tree) return
         val files = state.files.toMutableList()
         var changed = false
         var lastEmission = 0L
@@ -214,9 +221,9 @@ class LocalFilesRepository internal constructor(
             } catch (_: Exception) {
                 null
             }
-            if (settings.read().downloadTreeUri != file.treeUri) return
+            val activePending = pendingProvider().filter { it.treeUri == file.treeUri }
             if (current == null || LocalFileVersion(current) != LocalFileVersion(file) ||
-                isPending(current, publications.first().filter { it.treeUri == file.treeUri })
+                isPending(current, activePending)
             ) {
                 refresh()
                 continue
@@ -227,12 +234,16 @@ class LocalFilesRepository internal constructor(
             }
             val now = System.nanoTime()
             if (changed && now - lastEmission >= 100_000_000L) {
+                if (settings.read().downloadTreeUri != tree) return
                 emit(state.copy(files = files.toList()))
                 changed = false
                 lastEmission = now
             }
         }
-        if (changed) emit(state.copy(files = files.toList()))
+        if (changed) {
+            if (settings.read().downloadTreeUri != tree) return
+            emit(state.copy(files = files.toList()))
+        }
     }
 
     /** Completed tasks use the exact persisted URI, then the same SAF checks as the Local tab. */

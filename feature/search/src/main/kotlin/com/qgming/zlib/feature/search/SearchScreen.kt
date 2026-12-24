@@ -5,8 +5,10 @@ import com.qgming.zlib.core.common.R as TextR
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,11 +31,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qgming.zlib.core.designsystem.ZlibBookOpenRequest
 import com.qgming.zlib.core.designsystem.ZlibExactMatchPreference
 import com.qgming.zlib.core.designsystem.ZlibFilterButton
-import com.qgming.zlib.core.designsystem.ZlibGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibMultiSelectPreference
 import com.qgming.zlib.core.designsystem.ZlibPage
 import com.qgming.zlib.core.designsystem.ZlibPreferenceGroup
 import com.qgming.zlib.core.designsystem.ZlibPreferenceMenu
+import com.qgming.zlib.core.designsystem.ZlibScrollableGlassBottomSheet
 import com.qgming.zlib.core.designsystem.ZlibSearchBar
 import com.qgming.zlib.core.designsystem.ZlibSelectionOption
 import com.qgming.zlib.core.designsystem.ZlibSheetConfirmButton
@@ -101,7 +103,7 @@ fun SearchScreen(
             onClearRecent = viewModel::clearRecent,
         )
 
-        ZlibGlassBottomSheet(
+        ZlibScrollableGlassBottomSheet(
             show = showFilters,
             title = stringResource(TextR.string.text_search_filters),
             onDismiss = dismissFilters,
@@ -121,12 +123,13 @@ fun SearchScreen(
                     description = stringResource(TextR.string.text_apply_filters),
                 )
             },
-        ) {
+        ) { sheetPadding ->
             FilterPanel(
                 filters = draft,
                 options = state.filterOptions,
                 loadingOptions = state.loadingOptions,
                 optionsError = state.optionsError,
+                contentPadding = sheetPadding,
                 onRetryOptions = viewModel::loadFilterOptions,
                 onChange = { draft = it },
             )
@@ -139,13 +142,15 @@ private fun FilterPanel(
     options: SearchFilterOptions,
     loadingOptions: Boolean,
     optionsError: String?,
+    contentPadding: PaddingValues,
     onRetryOptions: () -> Unit,
     onChange: (SearchFilters) -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ZlibExactMatchPreference(checked = filters.exact, onCheckedChange = { onChange(filters.copy(exact = it)) })

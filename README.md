@@ -11,9 +11,9 @@
 <p>
   <a href="https://github.com/qgming/zlib-app/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/qgming/zlib-app?style=flat-square&color=E7A52C" /></a>
   <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" />
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white" />
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack_Compose-UI-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" />
-  <img alt="Miuix" src="https://img.shields.io/badge/Miuix-0.9.5--rc01-FF6900?style=flat-square" />
+  <img alt="Miuix" src="https://img.shields.io/badge/Miuix-0.9.5--rc06-FF6900?style=flat-square" />
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
 </p>
 
@@ -57,10 +57,10 @@
 | 云端收藏 | 查看、分页与刷新收藏，详情中加入或取消收藏；切换账号后隔离数据 |
 | 我的书单 | 从设置浏览当前账号的书单与四封面预览；在详情可加入已有书单，或创建私有书单并加入本书 |
 | 图片分享 | 图书和书单详情顶栏进入分享页，生成带软件图标和名称的 PNG，可保存到本地或调用系统分享；书单最多预览六本已加载图书 |
-| 下载管理 | 持久化队列、单任务顺序下载、暂停 / 恢复 / 重试、前台通知、Range 续传与配额保护，点击已完成图书调用外部阅读器 |
+| 下载管理 | 持久化队列、单任务顺序下载、匿名 CDN 分段并发加速、低速／异常自动切换镜像与阶段状态提示、暂停 / 恢复 / 重试、前台通知、Range 续传与配额保护，点击已完成图书调用外部阅读器 |
 | 本机书架 | 扫描下载目录及子目录的电子书，自动识别 EPUB 内嵌书名、作者和封面，外部阅读器打开、系统分享、确认后删除真实文件 |
 | 云端下载记录 | 独立查看账号的跨设备下载记录，可确认后删除记录，不影响本机文件或收藏 |
-| 域名管理 | 17 个官方与 34 个社区镜像直接分组展示，支持体检、切换、自定义域名和可关闭的自动切换；人机验证域可打开独立网页手动验证 |
+| 域名管理 | 34 个官方与 32 个社区镜像直接分组展示，支持体检、切换、自定义域名、可关闭的自动切换与启动后后台优选最快镜像；人机验证域可打开独立网页手动验证 |
 | 外观与语言 | Miuix 玻璃界面，主题模式支持跟随系统 / 浅色 / 深色，软件语言支持跟随系统 / 简体中文 / 英语，自动或 2–5 列封面网格 |
 | 应用更新与关于 | GitHub Releases 真实日志按版本展开（支持 Markdown 渲染），默认仅展开最新版本；启动及手动检查、通用包下载、进度、签名校验与系统安装；离线依赖许可默认收起，点击展开全文 |
 
@@ -164,7 +164,7 @@ SHA256SUMS.txt
 日常打包统一使用以上正式通用版任务，只生成一个签名 APK，不附带调试包或独立架构包。
 
 发布时同步递增 `appVersionName` / `appVersionCode`，使用对应的 `vMAJOR.MINOR.PATCH` 标签创建正式 Release，
-填写真实更新日志并上传上述资产。当前线上正式版为 1.5.4 / versionCode=12，包名和原签名保持不变，更新日志见 [1.5.4 更新日志](docs/releases/v1.5.4.md)。具体校验与发布流程见 [发布说明](docs/RELEASING.md)。
+填写真实更新日志并上传上述资产。当前线上正式版为 1.5.4 / versionCode=12；工作区已切换为待发布 1.5.5 / versionCode=13，包名和原签名保持不变，更新日志见 [1.5.5 更新日志](docs/releases/v1.5.5.md)。1.5.5 尚未发布。具体校验与发布流程见 [发布说明](docs/RELEASING.md)。
 正式构建启用 R8 优化和资源裁剪，通用包包含全部四种架构。
 
 ## 文档

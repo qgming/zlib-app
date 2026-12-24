@@ -7,6 +7,7 @@ import com.qgming.zlib.core.common.R as TextR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -44,15 +45,10 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Ok
-import top.yukonga.miuix.kmp.icon.glass.Reset
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val LocalZlibOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+private val LocalHasZlibOverlayHost = staticCompositionLocalOf { false }
 
 @Composable
 fun ZlibAppOverlay(content: @Composable () -> Unit) = ZlibOverlayHost(content = content)
@@ -60,14 +56,27 @@ fun ZlibAppOverlay(content: @Composable () -> Unit) = ZlibOverlayHost(content = 
 /** Bottom hints are toasts (ADR-067); this host only provides the glass backdrop and insets. */
 @Composable
 internal fun ZlibOverlayHost(content: @Composable () -> Unit) {
-    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop() else null
+    if (LocalHasZlibOverlayHost.current) {
+        if (!LocalZlibGlass.current) {
+            CompositionLocalProvider(LocalZlibOverlayBackdrop provides null, content = content)
+        } else {
+            content()
+        }
+        return
+    }
+    val surface = MiuixTheme.colorScheme.surface
+    val backdrop = if (LocalZlibGlass.current) rememberLayerBackdrop(backgroundColor = surface) else null
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
     ) {
         Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
-            CompositionLocalProvider(LocalZlibOverlayBackdrop provides backdrop, content = content)
+            CompositionLocalProvider(
+                LocalHasZlibOverlayHost provides true,
+                LocalZlibOverlayBackdrop provides backdrop,
+                content = content,
+            )
         }
     }
 }
@@ -81,29 +90,58 @@ fun ZlibGlassBottomSheet(
     endAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    ZlibScrollableGlassBottomSheet(
+        show = show,
+        title = title,
+        onDismiss = onDismiss,
+        startAction = startAction,
+        endAction = endAction,
+    ) { sheetPadding ->
+        Column(Modifier.fillMaxWidth().padding(sheetPadding)) {
+            content()
+        }
+    }
+}
+
+/**
+ * Latest Miuix 0.9.5-rc06 [GlassBottomSheet] with `progressiveBlur = true`, floating header
+ * glass buttons (`LocalGlassHeaderContext`), and a [PaddingValues] payload for scrollable bodies
+ * so content starts below the header at rest and glides cleanly behind the progressive-blur top
+ * band while scrolling (matching [ZlibPage] / `GlassTopAppBar`).
+ */
+@Composable
+fun ZlibScrollableGlassBottomSheet(
+    show: Boolean,
+    title: String,
+    onDismiss: () -> Unit,
+    startAction: (@Composable () -> Unit)? = { ZlibSheetCloseButton(onClick = onDismiss) },
+    endAction: (@Composable () -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
     val backdrop = LocalZlibOverlayBackdrop.current
+    val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     GlassBottomSheet(
         show = show,
         title = title,
         startAction = startAction,
         endAction = endAction,
         backdrop = backdrop,
-        stroke = if (backdrop != null) zlibGlassStroke() else null,
-        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+        progressiveBlur = true,
+        stroke = if (backdrop != null) GlassBottomSheetDefaults.stroke() else null,
         onDismissRequest = onDismiss,
     ) { headerPadding ->
-        // Respect GlassBottomSheet's floating header padding so content never overlaps the header,
-        // and reserve horizontal/bottom system-bar/cutout insets plus 16dp breathing room (ADR-047).
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(top = headerPadding.calculateTopPadding() + 8.dp)
-                .windowInsetsPadding(
-                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                )
-                .padding(bottom = 16.dp),
+        // Reserve horizontal/bottom system-bar/cutout insets (ADR-047) without clipping the top
+        // edge so scrollable children glide smoothly underneath the floating progressive-blur header.
+        val sheetPadding = PaddingValues(
+            top = headerPadding.calculateTopPadding() + 8.dp,
+            bottom = 16.dp,
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
         ) {
-            content()
+            content(sheetPadding)
         }
     }
 }
@@ -115,7 +153,7 @@ fun ZlibSheetCloseButton(
     description: String = stringResource(TextR.string.text_close),
 ) {
     SheetHeaderActionButton(
-        icon = MiuixIcons.Glass.Normal.Close,
+        icon = ZlibIcons.Close,
         description = description,
         onClick = onClick,
         enabled = enabled,
@@ -129,7 +167,7 @@ fun ZlibSheetBackButton(
     description: String = stringResource(TextR.string.text_back),
 ) {
     SheetHeaderActionButton(
-        icon = MiuixIcons.Glass.Normal.ChevronBackward,
+        icon = ZlibIcons.ChevronBackward,
         description = description,
         onClick = onClick,
         enabled = enabled,
@@ -143,7 +181,7 @@ fun ZlibSheetResetButton(
     description: String = stringResource(TextR.string.text_reset),
 ) {
     SheetHeaderActionButton(
-        icon = MiuixIcons.Glass.Normal.Reset,
+        icon = ZlibIcons.Reset,
         description = description,
         onClick = onClick,
         enabled = enabled,
@@ -157,7 +195,7 @@ fun ZlibSheetAddButton(
     description: String = stringResource(TextR.string.text_create_booklist),
 ) {
     SheetHeaderActionButton(
-        icon = MiuixIcons.Glass.Normal.Add,
+        icon = ZlibIcons.Add,
         description = description,
         onClick = onClick,
         enabled = enabled,
@@ -173,7 +211,7 @@ fun ZlibSheetConfirmButton(
 ) {
     val colors = MiuixTheme.colorScheme
     SheetHeaderActionButton(
-        icon = MiuixIcons.Glass.Normal.Ok,
+        icon = ZlibIcons.Ok,
         description = description,
         onClick = onClick,
         enabled = enabled,
